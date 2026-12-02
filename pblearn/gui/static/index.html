@@ -1,0 +1,764 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>pblearn</title>
+<link rel="stylesheet" href="style.css">
+<link
+  rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script
+  defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js">
+</script>
+<script
+  defer
+  src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js">
+</script>
+</head>
+<body>
+
+<div class="app">
+
+  <nav class="rail" id="rail">
+    <div class="rail-toggle">
+      <button id="railToggle" aria-label="Expand menu">&#9776;</button>
+    </div>
+    <!-- Rail ordering rule (see wiki/architecture/gui.md): Mint
+         (ordinary homes only) and Certificate (clones only), then any
+         other feature-specific items such as Verify, then
+         About/Help/Settings/Exit always last, in that exact order. A
+         new item goes before About, never after. -->
+    <div class="rail-group">
+      <button class="rail-item" id="mintBtn">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <g transform="rotate(-25 12 12)">
+              <circle cx="12" cy="3" r="2.5"/>
+              <path d="M12 5.5v4.5"/>
+              <rect x="6" y="10" width="12" height="6" rx="1"/>
+            </g>
+            <line x1="3" y1="22.5" x2="21" y2="22.5"/>
+          </svg>
+        </span>
+        <span class="rail-label">Mint</span>
+      </button>
+      <button class="rail-item" id="certificateBtn" hidden>
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="8" r="6"/>
+            <polyline points="8.21 13.89 7 22 12 19 17 22 15.79 13.88"/>
+          </svg>
+        </span>
+        <span class="rail-label">Certificate</span>
+      </button>
+      <button class="rail-item" id="verifyBtn">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <polyline points="8 12.5 11 15.5 16 9"/>
+          </svg>
+        </span>
+        <span class="rail-label">Verify</span>
+      </button>
+      <button class="rail-item" id="aboutBtn">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="16" x2="12" y2="12"/>
+            <line x1="12" y1="8" x2="12.01" y2="8"/>
+          </svg>
+        </span>
+        <span class="rail-label">About</span>
+      </button>
+      <button class="rail-item" id="helpBtn">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"/>
+            <path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.3"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </span>
+        <span class="rail-label">Help</span>
+      </button>
+      <button class="rail-item" id="settingsBtn">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.6" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="6.5"/>
+            <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+            <rect x="10.8" y="1.4" width="2.4" height="3" rx="0.6"/>
+            <rect x="10.8" y="1.4" width="2.4" height="3" rx="0.6" transform="rotate(45 12 12)"/>
+            <rect x="10.8" y="1.4" width="2.4" height="3" rx="0.6" transform="rotate(90 12 12)"/>
+            <rect x="10.8" y="1.4" width="2.4" height="3" rx="0.6" transform="rotate(135 12 12)"/>
+            <rect x="10.8" y="1.4" width="2.4" height="3" rx="0.6" transform="rotate(180 12 12)"/>
+            <rect x="10.8" y="1.4" width="2.4" height="3" rx="0.6" transform="rotate(225 12 12)"/>
+            <rect x="10.8" y="1.4" width="2.4" height="3" rx="0.6" transform="rotate(270 12 12)"/>
+            <rect x="10.8" y="1.4" width="2.4" height="3" rx="0.6" transform="rotate(315 12 12)"/>
+          </svg>
+        </span>
+        <span class="rail-label">Settings</span>
+      </button>
+      <button class="rail-item" id="exitBtn">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+            <polyline points="16 17 21 12 16 7"/>
+            <line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </span>
+        <span class="rail-label">Exit</span>
+      </button>
+    </div>
+  </nav>
+
+  <main class="main" id="main">
+
+    <section class="pane pane-question">
+      <p class="pane-label">Question</p>
+      <div id="emptyState" class="empty-state" hidden>
+        Nothing to practice right now (no goals, or everything
+        mastered/locked/awaiting review). Use "Change plan…" in the
+        Plan pane to add a goal.
+      </div>
+      <div id="questionBody">
+        <h2 class="q-title" id="qTitle"></h2>
+        <p class="q-prompt" id="qPrompt"></p>
+      </div>
+      <button class="plan-reopen" id="planReopen">
+        <span class="caret">&#9654;</span> Show plan
+      </button>
+    </section>
+
+    <section class="pane pane-answer">
+      <div class="pane-header">
+        <p class="pane-label">Answer</p>
+        <span class="language-badge" id="languageBadge" hidden></span>
+        <div class="pane-header-actions">
+          <button
+            class="btn"
+            id="uploadHandwritten"
+            title="Upload a photo of your handwritten code"
+            hidden>
+            Upload handwritten
+          </button>
+          <button class="btn btn-primary" id="submitAnswer" disabled>
+            Submit
+          </button>
+        </div>
+      </div>
+      <textarea
+        class="code-input mono"
+        id="answerInput"
+        spellcheck="false"
+        hidden></textarea>
+      <div class="mc-choices" id="mcChoices" hidden></div>
+      <input
+        type="text"
+        class="short-input"
+        id="shortInput"
+        placeholder="Type your answer…"
+        hidden>
+    </section>
+
+    <section class="pane pane-plan">
+      <div class="pane-header">
+        <p class="pane-label">Plan</p>
+        <div class="pane-header-actions">
+          <div class="pane-header-row">
+            <button class="btn" id="expandAllPlan">Expand all</button>
+            <select
+              class="tree-direction-select"
+              id="treeDirection"
+              title="Which end of the plan is at the top">
+              <option value="end">End at top</option>
+              <option value="start">Start at top</option>
+            </select>
+            <button class="btn" id="changePlan">Change plan&hellip;</button>
+            <button
+              class="icon-btn"
+              id="planCollapse"
+              title="Hide plan, let Question fill the column">
+              &#10005;
+            </button>
+          </div>
+          <div class="pane-header-row">
+            <input
+              type="text"
+              id="planConceptFocusInput"
+              class="plan-concept-focus-input"
+              list="planConceptFocusList"
+              placeholder="Jump to concept&hellip;"
+            />
+            <datalist id="planConceptFocusList"></datalist>
+            <button
+              class="icon-btn"
+              id="planConceptFocusBtn"
+              title="Show this concept in the tree">
+              &#8689;
+            </button>
+          </div>
+        </div>
+      </div>
+      <p class="modal-error" id="planConceptFocusError" hidden></p>
+      <div class="plan-list" id="planList"></div>
+    </section>
+
+    <section class="pane pane-feedback">
+      <p class="pane-label">Feedback &amp; Output</p>
+      <div id="feedbackResult" class="feedback-result" hidden>
+        <span class="feedback-icon" id="feedbackIcon"></span>
+        <div>
+          <p class="feedback-verdict" id="feedbackVerdict"></p>
+          <p class="feedback-detail" id="feedbackDetail"></p>
+          <div class="feedback-solution" id="feedbackSolution" hidden>
+            <p class="feedback-solution-label">Solution:</p>
+            <pre id="feedbackSolutionCode"></pre>
+          </div>
+          <p class="feedback-learn-more" id="feedbackLearnMore" hidden></p>
+        </div>
+      </div>
+      <button class="btn btn-primary feedback-next" id="nextQuestion" hidden>
+        Next question
+      </button>
+    </section>
+
+  </main>
+</div>
+
+<div class="modal-overlay" id="planModal" hidden>
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Change plan</h3>
+      <button class="icon-btn" id="planModalClose">&#10005;</button>
+    </div>
+
+    <section class="modal-section">
+      <h4>Current goals</h4>
+      <div class="goal-list" id="goalList"></div>
+      <div class="goal-add-row">
+        <input
+          type="text"
+          id="goalInput"
+          placeholder="Question id, concept, module, or 'N of concept'">
+        <button class="btn" id="goalAddBtn">Add</button>
+      </div>
+      <p class="modal-error" id="goalError" hidden></p>
+    </section>
+
+    <section class="modal-section">
+      <h4>Saved plans</h4>
+      <div class="saved-plan-list" id="savedPlanList"></div>
+    </section>
+
+    <section class="modal-section">
+      <h4>Copy plan</h4>
+      <div class="goal-add-row">
+        <select id="copyPlanSrcSelect"></select>
+        <input
+          type="text"
+          id="copyPlanDstInput"
+          placeholder="New plan name">
+        <button class="btn" id="copyPlanBtn">Copy</button>
+      </div>
+      <p class="modal-error" id="copyPlanError" hidden></p>
+    </section>
+
+    <section class="modal-section">
+      <h4>New plan</h4>
+      <div class="goal-add-row">
+        <input type="text" id="newPlanNameInput" placeholder="Plan name">
+        <button class="btn" id="newPlanBtn">Create</button>
+      </div>
+      <p class="modal-error" id="newPlanError" hidden></p>
+    </section>
+
+    <section class="modal-section">
+      <h4>Save current goals as&hellip;</h4>
+      <div class="goal-add-row">
+        <input type="text" id="planNameInput" placeholder="Plan name">
+        <button class="btn btn-primary" id="savePlanBtn">Save</button>
+      </div>
+      <p class="modal-error" id="planSaveError" hidden></p>
+    </section>
+
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="planModalDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="settingsModal" hidden>
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Settings</h3>
+      <button class="icon-btn" id="settingsModalClose">&#10005;</button>
+    </div>
+
+    <p class="modal-note" id="settingsLockedNote" hidden>
+      This is a password-locked clone -- its data directory and
+      module search settings can't be changed.
+    </p>
+
+    <section class="modal-section">
+      <h4>Data directory</h4>
+      <p class="settings-current-home" id="settingsCurrentHome"></p>
+      <div class="goal-add-row" id="dataDirectoryActions">
+        <input
+          type="text"
+          id="settingsHomePath"
+          placeholder="No directory chosen"
+          readonly>
+        <button class="btn" id="settingsChooseHomeBtn">Choose&hellip;</button>
+      </div>
+      <p class="modal-error" id="settingsHomeError" hidden></p>
+    </section>
+
+    <section class="modal-section" id="moduleSearchSection">
+      <h4>Module search directories</h4>
+      <div class="goal-list" id="moduleDirList"></div>
+      <div class="goal-add-row">
+        <button class="btn" id="addModuleDirBtn">Add directory&hellip;</button>
+      </div>
+      <label class="settings-checkbox">
+        <input type="checkbox" id="includeBundledCheckbox">
+        Include pblearn's bundled modules
+      </label>
+      <p class="modal-error" id="moduleSettingsError" hidden></p>
+    </section>
+
+    <section class="modal-section" id="practiceModeSection">
+      <h4>Mode</h4>
+      <div class="center-row">
+        <div
+          class="segmented compact"
+          id="practiceModeToggle"
+          data-active="proficiency"
+          role="radiogroup"
+          aria-label="Mode">
+          <span class="segmented-thumb" aria-hidden="true"></span>
+          <button
+            type="button"
+            class="segmented-option"
+            data-value="proficiency"
+            role="radio"
+            aria-checked="true">
+            Proficiency Mode
+          </button>
+          <button
+            type="button"
+            class="segmented-option"
+            data-value="practice"
+            role="radio"
+            aria-checked="false">
+            Practice Mode
+          </button>
+        </div>
+      </div>
+      <p class="modal-note">
+        Practice Mode makes every question in the plan available
+        regardless of prerequisites, counts one correct answer as
+        mastered for good, shows each question's solution right
+        after you answer it (right or wrong), and picks pool members
+        randomly instead of by mastery or load order. While it's on,
+        "Mastery override" below has no effect.
+      </p>
+      <p class="modal-error" id="practiceModeSettingsError" hidden></p>
+    </section>
+
+    <section class="modal-section" id="masterySettingsSection">
+      <h4>Mastery &amp; pools</h4>
+      <label class="settings-checkbox" id="masteryOverrideLabel">
+        Mastery override (blank = use each question's own value):
+        <input
+          type="number"
+          id="masteryOverrideInput"
+          min="1"
+          step="1"
+          placeholder="not set">
+      </label>
+      <label class="settings-checkbox">
+        <input type="checkbox" id="requireFullPoolsCheckbox">
+        Require each concept's full pool size everywhere, not just
+        enough to unlock
+      </label>
+      <p class="modal-error" id="masterySettingsError" hidden></p>
+    </section>
+
+    <section class="modal-section" id="mcRandomizeSettingsSection">
+      <h4>Multiple-choice order</h4>
+      <label class="settings-checkbox">
+        <input type="checkbox" id="mcRandomizeCheckbox">
+        Randomize an mc question's choice order every time it's shown
+      </label>
+      <p class="modal-note mc-randomize-note">
+        The correct choice's letter is recomputed to match, so
+        grading still works -- only the display order changes, never
+        the question file itself.
+      </p>
+      <p class="modal-error" id="mcRandomizeSettingsError" hidden></p>
+    </section>
+
+    <section class="modal-section" id="learnMoreSettingsSection">
+      <h4>Learn more</h4>
+      <label class="settings-checkbox">
+        <input type="checkbox" id="learnMoreOnWrongCheckbox">
+        Show a question's "learn more" info after a wrong answer
+      </label>
+      <label class="settings-checkbox">
+        <input type="checkbox" id="learnMoreOnRightCheckbox">
+        Show a question's "learn more" info after a right answer
+      </label>
+      <p class="modal-error" id="learnMoreSettingsError" hidden></p>
+    </section>
+
+    <section class="modal-section" id="codeSettingsSection">
+      <h4>Code questions</h4>
+      <p class="modal-note">
+        For a concept with "code" questions, require a photo of
+        handwritten code instead of typed code for this many of
+        them (or "all"). A question that teaches more than one
+        concept is never eligible, for any concept. Which specific
+        questions are chosen is decided automatically and stays
+        stable across reloads.
+      </p>
+      <div class="goal-list" id="codeHandwrittenList"></div>
+      <div class="goal-add-row">
+        <select id="codeHandwrittenConceptSelect">
+          <option value="">Choose a concept&hellip;</option>
+        </select>
+        <button class="btn" id="codeHandwrittenAddBtn">Add&hellip;</button>
+      </div>
+      <div class="goal-add-row type-mix-apply-all-row">
+        <button class="btn" id="codeHandwrittenApplyAllUnconfiguredBtn">
+          Apply to all current unconfigured concepts&hellip;
+        </button>
+      </div>
+      <div id="codeHandwrittenEditor" hidden>
+        <p class="modal-note" id="codeHandwrittenEditorLabel"></p>
+        <label class="settings-checkbox">
+          Count (or "all"):
+          <input type="text" id="codeHandwrittenCountInput">
+        </label>
+        <div class="goal-add-row">
+          <button class="btn btn-primary" id="codeHandwrittenSaveRowBtn">
+            Add to list
+          </button>
+          <button class="btn" id="codeHandwrittenCancelRowBtn">Cancel</button>
+        </div>
+      </div>
+      <p class="modal-error" id="codeSettingsError" hidden></p>
+    </section>
+
+    <section class="modal-section" id="typeMixSettingsSection">
+      <h4>Question type mix</h4>
+      <p class="modal-note">
+        For a concept with more than one question type, bias which
+        ones fill its pool toward these relative weights (they needn't
+        sum to 100). Based on each question's own authored type, not
+        affected by the "Code questions" setting above.
+      </p>
+      <div class="goal-list" id="typeMixList"></div>
+      <div class="goal-add-row">
+        <select id="typeMixConceptSelect">
+          <option value="">Choose a concept&hellip;</option>
+        </select>
+        <button class="btn" id="typeMixAddBtn">Add&hellip;</button>
+      </div>
+      <div class="goal-add-row type-mix-apply-all-row">
+        <button class="btn" id="typeMixApplyAllUnconfiguredBtn">
+          Apply to all current unconfigured concepts&hellip;
+        </button>
+      </div>
+      <div id="typeMixEditor" hidden>
+        <p class="modal-note" id="typeMixEditorLabel"></p>
+        <div id="typeMixEditorRows"></div>
+        <div class="goal-add-row">
+          <button class="btn btn-primary" id="typeMixSaveRowBtn">
+            Add to list
+          </button>
+          <button class="btn" id="typeMixCancelRowBtn">Cancel</button>
+        </div>
+      </div>
+      <p class="modal-error" id="typeMixSettingsError" hidden></p>
+    </section>
+
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="settingsApplyBtn">
+        Apply settings and exit
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="aboutModal" hidden>
+  <div class="modal modal-about">
+    <div class="modal-header">
+      <h3>About</h3>
+      <button class="icon-btn" id="aboutModalClose">&#10005;</button>
+    </div>
+
+    <section class="modal-section">
+      <h2 class="about-name" id="aboutName"></h2>
+      <p class="about-version" id="aboutVersion"></p>
+    </section>
+
+    <section class="modal-section">
+      <h4>Credits</h4>
+      <p id="aboutCredits"></p>
+    </section>
+
+    <section class="modal-section">
+      <h4>License</h4>
+      <pre class="about-license" id="aboutLicense"></pre>
+    </section>
+
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="aboutModalDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="helpModal" hidden>
+  <div class="modal">
+    <div class="modal-header">
+      <h3>Help</h3>
+      <button class="icon-btn" id="helpModalClose">&#10005;</button>
+    </div>
+
+    <section class="modal-section">
+      <p>Help is under development.</p>
+    </section>
+
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="helpModalDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="mintModal" hidden>
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Mint clones</h3>
+      <button class="icon-btn" id="mintModalClose">&#10005;</button>
+    </div>
+
+    <p class="modal-note">
+      Mints password-locked clone bundles of your current plan and
+      settings, exactly as they stand right now — the same as
+      <code>pblearn mint --plan active</code>.
+    </p>
+
+    <section class="modal-section">
+      <h4>Output directory</h4>
+      <div class="goal-add-row">
+        <input
+          type="text"
+          id="mintOutDirPath"
+          placeholder="No directory chosen"
+          readonly>
+        <button class="btn" id="mintChooseOutDirBtn">
+          Choose output directory&hellip;
+        </button>
+      </div>
+    </section>
+
+    <section class="modal-section">
+      <label class="settings-checkbox">
+        Number of clones:
+        <input
+          type="number"
+          id="mintCountInput"
+          min="1"
+          step="1"
+          value="1">
+      </label>
+      <label class="settings-checkbox">
+        <input type="checkbox" id="mintZipCheckbox">
+        Also zip each bundle
+      </label>
+    </section>
+
+    <section class="modal-section">
+      <h4>Passwords (optional)</h4>
+      <div class="goal-add-row">
+        <input
+          type="text"
+          id="mintPasswordsPath"
+          placeholder="Random passwords (default)"
+          readonly>
+        <button class="btn" id="mintChoosePasswordsBtn">
+          Choose passwords file&hellip;
+        </button>
+      </div>
+      <label class="settings-checkbox">
+        <input type="checkbox" id="mintNoPasswordCheckbox">
+        No password -- one bundle can be copied and handed to as
+        many students as wanted
+      </label>
+      <p class="modal-note mint-no-password-note">
+        Also disables certificate generation for these clone(s): a
+        bundle with no password shares its signing key across every
+        copy made from this mint, so a certificate from it couldn't
+        prove anything about one specific student.
+      </p>
+    </section>
+
+    <div class="goal-add-row modal-action-row">
+      <button class="btn btn-primary" id="mintRunBtn">Mint clones</button>
+    </div>
+    <p class="modal-error" id="mintError" hidden></p>
+
+    <section class="modal-section modal-result-section" id="mintResultSection" hidden>
+      <h4>Minted</h4>
+      <div class="goal-list" id="mintResultList"></div>
+      <p class="settings-current-home" id="mintRosterNote"></p>
+      <div class="goal-add-row">
+        <button class="btn" id="mintDownloadTextBtn">
+          Download as text&hellip;
+        </button>
+      </div>
+    </section>
+
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="mintModalDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="verifyModal" hidden>
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <h3>Verify a certificate</h3>
+      <button class="icon-btn" id="verifyModalClose">&#10005;</button>
+    </div>
+
+    <section class="modal-section">
+      <h4>Certificates to verify</h4>
+      <div class="goal-list" id="verifyQueueList"></div>
+      <div class="goal-add-row verify-cert-add-row">
+        <button class="btn" id="verifyChooseBadgeBtn">
+          Choose certificate file(s)&hellip;
+        </button>
+        <span class="verify-or">or</span>
+        <button class="btn" id="verifyAddPastedBtn">
+          Add pasted certificate below
+        </button>
+      </div>
+      <textarea
+        id="verifyEnvelopeInput"
+        class="verify-envelope"
+        rows="3"
+        placeholder="Paste a certificate's envelope text here"></textarea>
+    </section>
+
+    <section class="modal-section">
+      <h4>Roster</h4>
+      <div class="goal-add-row">
+        <input
+          type="text"
+          id="verifyRosterPath"
+          placeholder="No roster file chosen"
+          readonly>
+        <button class="btn" id="verifyChooseRosterBtn">
+          Choose roster file&hellip;
+        </button>
+      </div>
+    </section>
+
+    <div class="goal-add-row modal-action-row">
+      <button class="btn btn-primary" id="verifyRunBtn">Verify all</button>
+    </div>
+    <p class="modal-error" id="verifyError" hidden></p>
+
+    <section class="modal-section modal-result-section" id="verifyResultSection" hidden>
+      <h4>Results</h4>
+      <div class="goal-list" id="verifyResultList"></div>
+      <div class="goal-add-row">
+        <button class="btn" id="verifyDownloadTextBtn">
+          Download as text&hellip;
+        </button>
+        <button class="btn" id="verifyDownloadSheetBtn">
+          Download as spreadsheet&hellip;
+        </button>
+      </div>
+    </section>
+
+    <div class="modal-footer">
+      <button class="btn btn-primary" id="verifyModalDone">Done</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="confirmOverlay" hidden>
+  <div class="modal">
+    <p id="confirmMessage"></p>
+    <div class="modal-actions">
+      <button class="btn" id="confirmCancel">Cancel</button>
+      <button class="btn btn-primary" id="confirmOk">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="infoOverlay" hidden>
+  <div class="modal modal-wide">
+    <p id="infoMessage" class="info-message"></p>
+    <div class="modal-actions">
+      <button class="btn btn-primary" id="infoOk">OK</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="lockGate" hidden>
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Locked</h2>
+    </div>
+    <form id="lockForm">
+      <section class="modal-section">
+        <p>
+          This is a password-locked pblearn clone. Enter the
+          password to continue.
+        </p>
+        <input
+          type="password"
+          id="lockPassword"
+          placeholder="Password"
+          autocomplete="off">
+        <p class="modal-error" id="lockError" hidden></p>
+      </section>
+      <div class="modal-footer">
+        <button type="submit" class="btn btn-primary" id="lockUnlockBtn">
+          Unlock
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="errorBanner" class="error-banner" hidden>
+  <span id="errorMessage"></span>
+  <button id="errorDismiss">&#10005;</button>
+</div>
+
+<div id="statusBanner" class="status-banner" hidden>
+  <span id="statusMessage"></span>
+  <button id="statusDismiss">&#10005;</button>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

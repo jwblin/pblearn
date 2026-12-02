@@ -1,0 +1,3481 @@
+(function () {
+  "use strict";
+
+  // ---- static chrome: rail toggle, plan collapse/reopen ----
+
+  var rail = document.getElementById("rail");
+  document.getElementById("railToggle").addEventListener("click", function () {
+    rail.classList.toggle("expanded");
+  });
+
+  var main = document.getElementById("main");
+  document.getElementById("planCollapse").addEventListener("click", function () {
+    main.classList.add("plan-collapsed");
+  });
+  document.getElementById("planReopen").addEventListener("click", function () {
+    main.classList.remove("plan-collapsed");
+  });
+
+  // ---- error banner ----
+
+  var errorBanner = document.getElementById("errorBanner");
+  var errorMessage = document.getElementById("errorMessage");
+
+  function showError(message) {
+    /* Display a dismissible banner for a rejected API call. */
+    errorMessage.textContent = message;
+    errorBanner.hidden = false;
+  }
+
+  document.getElementById("errorDismiss").addEventListener("click", function () {
+    errorBanner.hidden = true;
+  });
+
+  // ---- status banner (non-error confirmations, e.g. a saved certificate) ----
+
+  var statusBanner = document.getElementById("statusBanner");
+  var statusMessage = document.getElementById("statusMessage");
+
+  function showStatus(message) {
+    /* Display a dismissible banner for a non-error confirmation. */
+    statusMessage.textContent = message;
+    statusBanner.hidden = false;
+  }
+
+  document
+    .getElementById("statusDismiss")
+    .addEventListener("click", function () {
+      statusBanner.hidden = true;
+    });
+
+  function describeError(err) {
+    /* Build a readable message from whatever a rejected API call gave
+       us -- shown directly in the banner, since devtools isn't
+       reliably reachable on every pywebview backend. */
+    if (err && typeof err === "object") {
+      var parts = [];
+      if (err.name) {
+        parts.push(err.name);
+      }
+      if (err.message) {
+        parts.push(err.message);
+      }
+      if (parts.length) {
+        return parts.join(": ");
+      }
+      try {
+        return JSON.stringify(err);
+      } catch (e) {
+        /* fall through to the generic String() below */
+      }
+    }
+    return String(err);
+  }
+
+  function callApi(name) {
+    /* Call window.pywebview.api[name](...rest), routing a rejected
+       promise into the error banner instead of a silent failure. A
+       successful call clears a previously-shown banner on its own --
+       the banner means "the last thing you tried failed," so once
+       something succeeds, a stale failure shouldn't need a manual
+       dismiss to go away. */
+    var args = Array.prototype.slice.call(arguments, 1);
+    return window.pywebview.api[name]
+      .apply(null, args)
+      .then(function (result) {
+        errorBanner.hidden = true;
+        return result;
+      })
+      .catch(function (err) {
+        showError(name + "() failed: " + describeError(err));
+        throw err;
+      });
+  }
+
+  function syncDirtyState() {
+    /* Mirror answerDirty/moduleSettingsDirty into the Python side
+       (Api.dirty_answer/dirty_module_settings) so
+       window.events.closing's handler -- which runs on the GUI
+       thread, both for the native close button and for the rail's
+       own Exit button -- can check them without calling back into
+       JS itself, which would risk a deadlock from inside that
+       handler. See wiki/architecture/gui.md for why. Fire-and-forget:
+       a failure here would only mean an exit-time confirm is missed,
+       not shown wrongly, so it's not routed through callApi's error
+       banner. */
+    if (window.pywebview && window.pywebview.api) {
+      window.pywebview.api
+        .set_dirty_state(
+          answerDirty,
+          moduleSettingsDirty ||
+            practiceModeSettingsDirty ||
+            masterySettingsDirty ||
+            mcRandomizeSettingsDirty ||
+            learnMoreSettingsDirty ||
+            codeSettingsDirty ||
+            typeMixSettingsDirty
+        )
+        .catch(function () {});
+    }
+  }
+
+  function setAnswerDirty(value) {
+    /* Only syncs to Python on an actual change, not on every
+       keystroke -- answerDirty is set repeatedly as the student
+       types, but only the false->true transition is new news. */
+    if (value !== answerDirty) {
+      answerDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  function setModuleSettingsDirty(value) {
+    /* Same change-only guard as setAnswerDirty, for the Settings
+       modal's staged module-directory/include-bundled edits. */
+    if (value !== moduleSettingsDirty) {
+      moduleSettingsDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  function setPracticeModeSettingsDirty(value) {
+    /* Same change-only guard as setModuleSettingsDirty, for the
+       Settings modal's staged practice/proficiency mode toggle. */
+    if (value !== practiceModeSettingsDirty) {
+      practiceModeSettingsDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  function setMasterySettingsDirty(value) {
+    /* Same change-only guard as setModuleSettingsDirty, for the
+       Settings modal's staged mastery-override/require-full-pools
+       edits -- a separate flag so each section's own save button
+       only clears its own staged edits, but both feed the same
+       combined dirty state (see syncDirtyState). */
+    if (value !== masterySettingsDirty) {
+      masterySettingsDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  function setMcRandomizeSettingsDirty(value) {
+    /* Same change-only guard as setMasterySettingsDirty, for the
+       Settings modal's staged mc-choice-randomization checkbox. */
+    if (value !== mcRandomizeSettingsDirty) {
+      mcRandomizeSettingsDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  function setLearnMoreSettingsDirty(value) {
+    /* Same change-only guard as setMasterySettingsDirty, for the
+       Settings modal's staged learn-more-on-wrong/-right checkboxes. */
+    if (value !== learnMoreSettingsDirty) {
+      learnMoreSettingsDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  function setCodeSettingsDirty(value) {
+    /* Same change-only guard as setMasterySettingsDirty, for the
+       Settings modal's staged per-concept code_handwritten edits. */
+    if (value !== codeSettingsDirty) {
+      codeSettingsDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  function setTypeMixSettingsDirty(value) {
+    /* Same change-only guard as setCodeSettingsDirty, for the
+       Settings modal's staged type_mix edits. */
+    if (value !== typeMixSettingsDirty) {
+      typeMixSettingsDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  // ---- question rendering ----
+
+  var emptyState = document.getElementById("emptyState");
+  var questionBody = document.getElementById("questionBody");
+  var qTitle = document.getElementById("qTitle");
+  var qPrompt = document.getElementById("qPrompt");
+  var textarea = document.getElementById("answerInput");
+  var mcChoices = document.getElementById("mcChoices");
+  var shortInput = document.getElementById("shortInput");
+  var uploadBtn = document.getElementById("uploadHandwritten");
+  var languageBadge = document.getElementById("languageBadge");
+  var submitBtn = document.getElementById("submitAnswer");
+  var feedbackResult = document.getElementById("feedbackResult");
+  var feedbackIcon = document.getElementById("feedbackIcon");
+  var feedbackVerdict = document.getElementById("feedbackVerdict");
+  var feedbackDetail = document.getElementById("feedbackDetail");
+  var feedbackSolution = document.getElementById("feedbackSolution");
+  var feedbackSolutionCode = document.getElementById("feedbackSolutionCode");
+  var feedbackLearnMore = document.getElementById("feedbackLearnMore");
+  var nextBtn = document.getElementById("nextQuestion");
+
+  var current = null; // the current question payload, or null
+  var answerDirty = false; // true once the current answer has unsubmitted
+  // content -- see refreshMain()'s discard-confirm for why this matters
+  // now that goal/plan changes can replace the current question.
+
+  function escapeHtml(s) {
+    /* Escape the few characters that matter before injecting text as
+       HTML -- question content isn't attacker-controlled, but this
+       keeps a literal "<" in a prompt from being treated as a tag. */
+    return s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function renderPromptHtml(text) {
+    /* A minimal Markdown subset: paragraphs split on a blank line
+       (matching CommonMark, so a prose block can sit next to its own
+       $$...$$ math block without the two running together), plus
+       inline `code` spans and italic/bold emphasis, written the
+       usual Markdown way with single or double asterisks (bold
+       matched first -- see below). Within a paragraph, a lone
+       newline is a
+       CommonMark "soft break" -- the author's own hand-wrapping in
+       the .md source, at whatever column that file happens to be
+       wrapped at, not a real line break -- so it's collapsed to a
+       space and left for the browser to reflow to the pane's actual
+       width, instead of rendering the source's own wrapping as a
+       forced break (which is what plain `white-space: pre-wrap`
+       could not avoid, since CSS alone can't tell "one newline" from
+       "two" any differently). $$/$ math itself is handled separately,
+       after this, by KaTeX's auto-render.
+
+       A *multi-line* fenced block (one left in the prompt body for a
+       code-reading mc/short question, e.g. while_loops_basic4/
+       while_loop_control3, or a plain syntax-highlighting example
+       such as ```python/```java -- question.py only extracts
+       starter/tests/solution/expected/stdin-tagged fences out of the
+       prompt, so anything else, tagged or not, stays here) is pulled
+       out and rendered as a <pre> block *before* the paragraph
+       splitting above runs, since that splitting only breaks on
+       blank lines and would otherwise collapse every internal
+       newline inside the fence to a space along with genuine prose
+       -- caught directly from a real screenshot, not assumed: a
+       multi-line snippet rendered as one run-on, reflowed line. A
+       second bug caught the same way, later: a *tagged* fence
+       (```python) didn't match the original untagged-only pattern at
+       all, so it fell through to the inline-span handling below
+       instead -- flattening its newlines to spaces and rendering the
+       tag word itself as visible text inside a one-line <code> span.
+       The language tag (if any) is matched and discarded here -- not
+       used for a `language-python`-style CSS hook, since nothing in
+       `static/` does real syntax highlighting to hook into yet.
+       Matched by the same backtick-run backreference as the inline
+       case, but requiring a newline (an optional tag word allowed
+       first) right after the opening run and right before the
+       closing one, so a single-line ``` code ``` (all on one line)
+       still falls through to the ordinary inline-span handling
+       below, unaffected. Swapped out for a null-byte placeholder
+       (never otherwise produced by escapeHtml) so the surrounding
+       prose's own paragraph-split/flatten/escape pass leaves it
+       alone, then substituted back in, already-escaped, at the end.
+
+       The opening and closing backtick delimiters are a run of any
+       length, matched by backreference (`` `` ``/``` ``` ``, not
+       just `` ` ``), mirroring CommonMark's own rule for a run
+       longer than one -- content still can't contain a backtick at
+       all, since nothing here needs the longer-run-as-escape case
+       CommonMark allows that for. Content authored with a double
+       backtick around plain text (no backtick inside) is common
+       enough a slip -- RST's own code-span syntax -- that it's
+       cheaper to accept here than to keep finding and fixing by
+       hand. */
+    var blocks = [];
+    var withoutFences = text.replace(
+      /(`{3,})(\w*)\n([\s\S]*?)\n\1/g,
+      function (_match, _fence, _tag, content) {
+        blocks.push("<pre>" + escapeHtml(content) + "</pre>");
+        return "\u0000BLOCK" + (blocks.length - 1) + "\u0000";
+      }
+    );
+
+    var html = withoutFences
+      .split(/\n\s*\n+/)
+      .map(function (para) {
+        var flat = para.replace(/\s*\n\s*/g, " ").trim();
+        var escaped = escapeHtml(flat);
+
+        /* Inline code spans are pulled out to a placeholder before
+           emphasis runs, so a literal `*` inside a `code` span (e.g.
+           `*args`) is never mistaken for emphasis markup. */
+        var spans = [];
+        var withoutSpans = escaped.replace(
+          /(`+)([^`]+?)\1/g,
+          function (_m, _tick, content) {
+            spans.push("<code>" + content + "</code>");
+            return "\u0002SPAN" + (spans.length - 1) + "\u0002";
+          }
+        );
+
+        /* **bold** must be matched before *italic* -- a lazy
+           single-asterisk pattern run first against "**bold**"
+           backtracks past the first `*` and only consumes the inner
+           `*bold*`, leaving two stray literal asterisks behind. */
+        var emphasized = withoutSpans
+          .replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/\*([^*]+?)\*/g, "<em>$1</em>");
+
+        return emphasized.replace(
+          /\u0002SPAN(\d+)\u0002/g,
+          function (_m, i) {
+            return spans[Number(i)];
+          }
+        );
+      })
+      .join("<br><br>");
+
+    return html.replace(/\u0000BLOCK(\d+)\u0000/g, function (_m, i) {
+      return blocks[Number(i)];
+    });
+  }
+
+  function renderMath(el) {
+    /* Render any $$...$$/$...$ math in el in place; a no-op until the
+       deferred KaTeX scripts have loaded. */
+    if (window.renderMathInElement) {
+      renderMathInElement(el, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false },
+        ],
+      });
+    }
+  }
+
+  function showEditor(type) {
+    /* Show the one answer editor matching the current question's
+       type; code/mc/short are rendered quite differently (an open
+       text area vs. a fixed set of choices vs. a single line).
+       code_handwritten reuses the same textarea as code -- it's just
+       populated by an OCR upload instead of starter text. */
+    textarea.hidden = type !== "code" && type !== "code_handwritten";
+    mcChoices.hidden = type !== "mc";
+    shortInput.hidden = type !== "short";
+    uploadBtn.hidden = type !== "code_handwritten";
+  }
+
+  function updateMcSelectedStyles() {
+    /* Highlight whichever mc option's radio is currently checked. */
+    mcChoices.querySelectorAll(".mc-option").forEach(function (opt) {
+      opt.classList.toggle("selected", opt.querySelector("input").checked);
+    });
+  }
+
+  mcChoices.addEventListener("change", function (e) {
+    /* Delegated: the mc options are rebuilt fresh on every question,
+       so a single listener on the container outlives them. */
+    if (e.target && e.target.name === "mcAnswer") {
+      updateMcSelectedStyles();
+      setAnswerDirty(true);
+    }
+  });
+
+  textarea.addEventListener("input", function () {
+    setAnswerDirty(true);
+  });
+
+  var CODE_INDENT = "    "; // 4 spaces, matching the bundled starter templates
+
+  function indentSelectedLines(outdent) {
+    /* Indent/outdent every line the current selection touches, like
+       a real code editor -- used when Tab/Shift+Tab is pressed with
+       more than just a bare cursor selected. */
+    var value = textarea.value;
+    var start = textarea.selectionStart;
+    var end = textarea.selectionEnd;
+    var lineStart = value.lastIndexOf("\n", start - 1) + 1;
+    var lineEnd = value.indexOf("\n", end);
+    if (lineEnd === -1) {
+      lineEnd = value.length;
+    }
+
+    var startDelta = 0;
+    var totalDelta = 0;
+    var newLines = value
+      .slice(lineStart, lineEnd)
+      .split("\n")
+      .map(function (line, i) {
+        if (outdent) {
+          var removed = 0;
+          if (line.slice(0, CODE_INDENT.length) === CODE_INDENT) {
+            removed = CODE_INDENT.length;
+          } else if (line.charAt(0) === "\t") {
+            removed = 1;
+          }
+          if (i === 0) {
+            startDelta = -removed;
+          }
+          totalDelta -= removed;
+          return line.slice(removed);
+        }
+
+        if (i === 0) {
+          startDelta = CODE_INDENT.length;
+        }
+        totalDelta += CODE_INDENT.length;
+        return CODE_INDENT + line;
+      });
+
+    textarea.value =
+      value.slice(0, lineStart) + newLines.join("\n") + value.slice(lineEnd);
+    textarea.selectionStart = Math.max(lineStart, start + startDelta);
+    textarea.selectionEnd = end + totalDelta;
+  }
+
+  textarea.addEventListener("keydown", function (e) {
+    /* Plain textareas treat Tab as "move focus to the next element,"
+       which makes a code editor unusable for indentation -- Tab
+       instead inserts CODE_INDENT at the cursor (or indents every
+       selected line); Shift+Tab removes one level instead. Both
+       languages' starter templates already use 4-space indentation,
+       so spaces are inserted rather than a literal tab character,
+       avoiding Python's tabs-vs-spaces TabError entirely. */
+    if (e.key !== "Tab" || textarea.disabled) {
+      return;
+    }
+
+    e.preventDefault();
+
+    if (textarea.selectionStart === textarea.selectionEnd && !e.shiftKey) {
+      var pos = textarea.selectionStart;
+      textarea.value =
+        textarea.value.slice(0, pos) +
+        CODE_INDENT +
+        textarea.value.slice(pos);
+      textarea.selectionStart = textarea.selectionEnd =
+        pos + CODE_INDENT.length;
+    } else {
+      indentSelectedLines(e.shiftKey);
+    }
+
+    setAnswerDirty(true);
+  });
+  shortInput.addEventListener("input", function () {
+    setAnswerDirty(true);
+  });
+
+  function renderQuestion(q) {
+    /* Render a question payload (or null, for "nothing to practice"
+       right now) into the Question/Answer panes. */
+    current = q;
+    feedbackResult.hidden = true;
+    nextBtn.hidden = true;
+    setAnswerDirty(false); // a freshly-rendered question has no draft yet
+
+    if (!q) {
+      emptyState.hidden = false;
+      questionBody.hidden = true;
+      submitBtn.disabled = true;
+      languageBadge.hidden = true;
+      return;
+    }
+
+    emptyState.hidden = true;
+    questionBody.hidden = false;
+    submitBtn.disabled = false;
+
+    qTitle.textContent = q.title;
+    qPrompt.innerHTML = renderPromptHtml(q.prompt);
+    renderMath(qPrompt);
+
+    /* Shown for every code/code_handwritten question, Python
+       included, so the Answer pane always says what language is
+       expected rather than only calling out the non-default one. */
+    languageBadge.hidden = !(
+      (q.type === "code" || q.type === "code_handwritten") && q.language
+    );
+    if (!languageBadge.hidden) {
+      languageBadge.textContent =
+        q.language.charAt(0).toUpperCase() + q.language.slice(1);
+    }
+
+    showEditor(q.type);
+    if (q.type === "code") {
+      textarea.disabled = false;
+      textarea.placeholder = "";
+      textarea.value = q.starter || "";
+    } else if (q.type === "code_handwritten") {
+      textarea.disabled = true;
+      textarea.placeholder =
+        "Upload a photo of your handwritten code to begin...";
+      textarea.value = "";
+      submitBtn.disabled = true; // re-enabled once an upload succeeds
+    } else if (q.type === "mc") {
+      mcChoices.innerHTML = (q.choices || [])
+        .map(function (c) {
+          return (
+            '<label class="mc-option"><input type="radio" ' +
+            'name="mcAnswer" value="' +
+            c.letter +
+            '"><span>' +
+            c.text +
+            "</span></label>"
+          );
+        })
+        .join("");
+    } else if (q.type === "short") {
+      shortInput.value = "";
+    }
+  }
+
+  function collectResponse() {
+    /* Read whatever the student entered in the active answer editor. */
+    if (current.type === "code" || current.type === "code_handwritten") {
+      return textarea.value;
+    }
+    if (current.type === "mc") {
+      var picked = mcChoices.querySelector("input:checked");
+      return picked ? picked.value : "";
+    }
+    if (current.type === "short") {
+      return shortInput.value;
+    }
+    return ""; // handwritten: submit() rejects this itself
+  }
+
+  uploadBtn.addEventListener("click", function () {
+    /* Opens a native file dialog (Python side), OCRs the pick, and
+       loads the result into the code editor -- the student edits it
+       there before submitting, same as any code question. */
+    if (!current) {
+      return;
+    }
+
+    callApi("upload_code_handwritten", current.id)
+      .then(function (text) {
+        if (text === null) {
+          return; // dialog was cancelled
+        }
+        textarea.value = text;
+        textarea.disabled = false;
+        submitBtn.disabled = false;
+        setAnswerDirty(true); // unsubmitted content now sits in the editor
+      })
+      .catch(function () {}); // already shown via callApi's banner
+  });
+
+  // ---- plan tree (concept drill-down + question selection) ----
+
+  var planList = document.getElementById("planList");
+  var planConceptFocusInput = document.getElementById(
+    "planConceptFocusInput"
+  );
+  var planConceptFocusList = document.getElementById(
+    "planConceptFocusList"
+  );
+  var planConceptFocusBtn = document.getElementById("planConceptFocusBtn");
+  var planConceptFocusError = document.getElementById(
+    "planConceptFocusError"
+  );
+  var MARK_CLASS = { "✓": "done", "?": "pending" };
+  var planTreeExpanded = false; // sticky "Expand all"/"Collapse all" state
+  var planTreeInverted = false; // sticky "Foundation view"/"Goal view" state
+
+  function conceptMarkStyle(done, total) {
+    /* An inline conic-gradient fill proportional to done/total, on
+       the same .tree-mark circle every concept node uses -- a real
+       CSS circle, not a Unicode/emoji glyph, since those render at
+       different optical weights/sizes even at the same declared
+       font-size (see wiki/decisions/gui-practice-screen-layout.md).
+       Green (--success), distinct from a question's own star mark
+       below -- shape alone (circle vs. star) already separates
+       concept progress from question mastery, so reusing the same
+       color family for both isn't ambiguous. */
+    var frac = total > 0 ? done / total : 0;
+    var deg = Math.round(frac * 360);
+    return (
+      "background: conic-gradient(var(--success) " +
+      deg +
+      "deg, var(--border) " +
+      deg +
+      "deg);"
+    );
+  }
+
+  /* A five-point star outline, shared by every question mark below --
+     filled solid for "mastered," outline-only (optionally dashed for
+     "pending review") otherwise. One shared polygon, styled per state
+     via CSS classes on the row, mirroring how conceptMarkStyle's one
+     circle is reused for every concept regardless of its own state. */
+  var STAR_POLYGON =
+    "12 2, 15.09 8.26, 22 9.27, 17 14.14, 18.18 21.02, " +
+    "12 17.77, 5.82 21.02, 7 14.14, 2 9.27, 8.91 8.26";
+
+  function renderQuestionRow(q) {
+    /* One leaf row under a concept node -- current, mastered/pending,
+       and selectable (clickable) vs. locked (greyed out, inert) are
+       all shown, matching the mockup's "shown but greyed out, not
+       hidden" rule for a not-yet-reached question. */
+    var classes = "tree-row tree-question-row " + (MARK_CLASS[q.mark] || "");
+    if (q.current) {
+      classes += " current";
+    }
+    if (!q.selectable) {
+      classes += " locked";
+    }
+
+    return (
+      '<div class="' +
+      classes +
+      '" data-qid="' +
+      escapeHtml(q.id) +
+      '"><svg class="tree-star" viewBox="0 0 24 24" aria-hidden="true">' +
+      '<polygon points="' +
+      STAR_POLYGON +
+      '"></polygon></svg><span class="tree-title">' +
+      escapeHtml(q.title) +
+      "</span></div>"
+    );
+  }
+
+  function renderConceptNode(node) {
+    /* Recursively render one concept node (or a lightweight
+       "already shown above" marker for a repeat via a
+       diamond-shaped dependency). Returns {html, containsCurrent,
+       names} so a node whose subtree holds the current question can
+       be auto-expanded without a second DOM pass, and so the full
+       set of real (non-duplicate) concept names in this subtree can
+       be collected in the same walk, for the "jump to concept"
+       picker's options (see focusConcept()/populatePlanConceptFocusList()
+       below). */
+    if (node.duplicate) {
+      return {
+        html:
+          '<div class="tree-row tree-dup"><span class="tree-title">' +
+          escapeHtml(node.name) +
+          " <em>(shown above)</em></span></div>",
+        containsCurrent: false,
+        names: [],
+      };
+    }
+
+    var containsCurrent = node.questions.some(function (q) {
+      return q.current;
+    });
+    var childParts = node.children.map(renderConceptNode);
+    var names = [node.name];
+    childParts.forEach(function (part) {
+      containsCurrent = containsCurrent || part.containsCurrent;
+      names = names.concat(part.names);
+    });
+
+    var bodyHtml =
+      node.questions.map(renderQuestionRow).join("") +
+      childParts
+        .map(function (part) {
+          return part.html;
+        })
+        .join("");
+
+    /* A concept's [done/total] count doubles as a button opening a
+       tiny inline control to set how many of its questions to
+       require -- only concepts get_plan_tree() flags "poolable"
+       (more than one question teaches it, whether or not it's
+       already sized that way) get one; a concept with just one
+       question has nothing to pick among. total only counts
+       questions currently chosen into the plan, which can be fewer
+       than what's actually available (a default "2 of output" pool
+       when 3 providers exist, say) -- max_providers is the real
+       ceiling a single-concept edit could be raised to ("and
+       prerequisites" instead caps each prerequisite at its own
+       ceiling server-side, since they can differ). */
+    var countHtml = node.poolable
+      ? '<button class="tree-count tree-count-edit" data-concept="' +
+        escapeHtml(node.name) +
+        '" title="Set pool size (up to ' +
+        node.max_providers +
+        ')">[' +
+        node.done +
+        "/" +
+        node.total +
+        "]</button>"
+      : '<span class="tree-count">[' +
+        node.done +
+        "/" +
+        node.total +
+        "]</span>";
+
+    var poolEditHtml = node.poolable
+      ? '<div class="pool-edit" hidden data-concept="' +
+        escapeHtml(node.name) +
+        '" data-max="' +
+        node.max_providers +
+        '"><input type="number" min="1" max="' +
+        node.max_providers +
+        '" class="pool-edit-n" value="' +
+        node.total +
+        '"><span class="pool-edit-max">of ' +
+        node.max_providers +
+        " available</span>" +
+        '<label><input type="checkbox" class="pool-edit-recursive"> ' +
+        "and prerequisites</label>" +
+        '<button class="btn pool-edit-save">Set</button>' +
+        '<button class="icon-btn pool-edit-cancel">&#10005;</button>' +
+        '<p class="modal-error pool-edit-error" hidden></p></div>'
+      : "";
+
+    return {
+      html:
+        '<div class="tree-node' +
+        (containsCurrent ? " expanded" : "") +
+        '" data-concept="' +
+        escapeHtml(node.name) +
+        '"><div class="tree-row tree-concept-row">' +
+        '<button class="tree-toggle" aria-label="Toggle">&#9656;</button>' +
+        '<span class="tree-mark" style="' +
+        conceptMarkStyle(node.done, node.total) +
+        '"></span><span class="tree-title">' +
+        escapeHtml(node.name) +
+        "</span>" +
+        countHtml +
+        "</div>" +
+        poolEditHtml +
+        '<div class="tree-children">' +
+        bodyHtml +
+        "</div></div>",
+      containsCurrent: containsCurrent,
+      names: names,
+    };
+  }
+
+  function populatePlanConceptFocusList(names) {
+    /* Rebuilds the "jump to concept" datalist from this render's own
+       concept names, so it only ever offers concepts actually in the
+       current plan -- anything else couldn't be found anyway, and
+       this needs no separate bridge call to enumerate concepts. */
+    planConceptFocusList.innerHTML = names
+      .slice()
+      .sort()
+      .map(function (name) {
+        return '<option value="' + escapeHtml(name) + '">';
+      })
+      .join("");
+  }
+
+  function renderPlanTree(tree) {
+    /* Render get_plan_tree()'s nested payload. The path to the
+       current question is auto-expanded regardless of the sticky
+       Expand-all state, which (if on) additionally forces every
+       other node open too. */
+    if (!tree.roots.length) {
+      planList.innerHTML = '<p class="plan-empty">No goals set.</p>';
+      populatePlanConceptFocusList([]);
+      return;
+    }
+
+    var rootParts = tree.roots.map(renderConceptNode);
+    planList.innerHTML = rootParts
+      .map(function (part) {
+        return part.html;
+      })
+      .join("");
+
+    var names = [];
+    rootParts.forEach(function (part) {
+      names = names.concat(part.names);
+    });
+    populatePlanConceptFocusList(names);
+
+    if (planTreeExpanded) {
+      planList.querySelectorAll(".tree-node").forEach(function (n) {
+        n.classList.add("expanded");
+      });
+    }
+  }
+
+  function refreshPlan() {
+    /* Re-fetch and redraw the plan tree, anchored to whichever
+       question is actually on screen right now, not
+       next_question()'s own recommendation -- those can differ once
+       a different, still-selectable question has been clicked
+       directly, since that doesn't record an attempt and so doesn't
+       move the backend's own pick. Falls back to it (current is
+       null) before anything has been loaded yet. */
+    return callApi(
+      "get_plan_tree",
+      current ? current.id : null,
+      planTreeInverted
+    ).then(renderPlanTree);
+  }
+
+  function focusConcept(name) {
+    /* "Jump to concept": a one-shot action, not a persistent filter
+       -- fires once per click/Enter, same tier as the existing ad
+       hoc expand/collapse toggle, and isn't expected to survive the
+       next unrelated refreshPlan() call (e.g. after the next
+       attempt). Looks the name up against the tree already rendered
+       in the live DOM, via the same data-concept attribute
+       convention renderConceptNode's pool-edit controls already use
+       (concept names here are simple slugs, so CSS.escape is enough
+       -- no further escaping concerns beyond what escapeHtml already
+       handles when the attribute is written). */
+    var trimmed = name.trim();
+    if (!trimmed) {
+      return;
+    }
+
+    var target = planList.querySelector(
+      '.tree-node[data-concept="' + CSS.escape(trimmed) + '"]'
+    );
+    if (!target) {
+      planConceptFocusError.textContent =
+        "No such concept in the current plan.";
+      planConceptFocusError.hidden = false;
+      return;
+    }
+
+    planConceptFocusError.hidden = true;
+
+    /* Expand the target itself -- so its own questions (the "and the
+       questions for that concept" half of the ask) are visible, not
+       just its position -- as well as every ancestor up to the
+       tree's root, so the expanded target is actually reachable/
+       visible rather than hidden behind a collapsed parent. */
+    target.classList.add("expanded");
+    var ancestor = target.parentElement;
+    while (ancestor && ancestor !== planList) {
+      if (
+        ancestor.classList &&
+        ancestor.classList.contains("tree-node") &&
+        !ancestor.classList.contains("expanded")
+      ) {
+        ancestor.classList.add("expanded");
+      }
+      ancestor = ancestor.parentElement;
+    }
+
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    /* The node's own row is always the first .tree-concept-row in
+       document order within it -- it comes before any nested child
+       nodes' rows -- so a plain querySelector (first match) finds
+       it without needing a child/descendant-scoped selector. */
+    var row = target.querySelector(".tree-concept-row");
+    row.classList.add("tree-node-focus-flash");
+    setTimeout(function () {
+      row.classList.remove("tree-node-focus-flash");
+    }, 1500);
+  }
+
+  planConceptFocusBtn.addEventListener("click", function () {
+    focusConcept(planConceptFocusInput.value);
+  });
+
+  planConceptFocusInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      focusConcept(planConceptFocusInput.value);
+    }
+  });
+
+  planConceptFocusInput.addEventListener("input", function () {
+    planConceptFocusError.hidden = true;
+  });
+
+  planList.addEventListener("click", function (e) {
+    var toggleBtn = e.target.closest(".tree-toggle");
+    if (toggleBtn) {
+      toggleBtn.closest(".tree-node").classList.toggle("expanded");
+      return;
+    }
+
+    var countBtn = e.target.closest(".tree-count-edit");
+    if (countBtn) {
+      var editRow = countBtn
+        .closest(".tree-concept-row")
+        .nextElementSibling;
+      editRow.hidden = !editRow.hidden;
+      return;
+    }
+
+    var cancelBtn = e.target.closest(".pool-edit-cancel");
+    if (cancelBtn) {
+      cancelBtn.closest(".pool-edit").hidden = true;
+      return;
+    }
+
+    var saveBtn = e.target.closest(".pool-edit-save");
+    if (saveBtn) {
+      var editDiv = saveBtn.closest(".pool-edit");
+      var concept = editDiv.dataset.concept;
+      var n = parseInt(
+        editDiv.querySelector(".pool-edit-n").value,
+        10
+      );
+      var recursive = editDiv.querySelector(".pool-edit-recursive")
+        .checked;
+      var max = parseInt(editDiv.dataset.max, 10);
+      var errorEl = editDiv.querySelector(".pool-edit-error");
+
+      if (!n || n < 1) {
+        errorEl.textContent = "Enter a whole number of 1 or more.";
+        errorEl.hidden = false;
+        return;
+      }
+
+      /* max is this one concept's own ceiling -- only meaningful as
+         a client-side check for the non-recursive case. A recursive
+         sweep can touch other concepts with different ceilings of
+         their own, so that's left to the server's own validation,
+         whose error names the specific concept and limit that
+         actually failed. */
+      if (!recursive && n > max) {
+        errorEl.textContent =
+          "Only " + max + " available for this concept.";
+        errorEl.hidden = false;
+        return;
+      }
+
+      callApi("set_pool_goal", concept, n, recursive).then(function (
+        result
+      ) {
+        if (result.ok) {
+          errorEl.hidden = true;
+          editDiv.hidden = true;
+          /* A pool-size change is a goal-list change like any other
+             -- it can change which question next_question() would
+             now pick, so the Question pane needs the same re-sync
+             goal add/remove already gets, not just the tree
+             (refreshPlan() alone left the Question pane showing a
+             question that had quietly stopped being part of the
+             plan at all). */
+          refreshMain();
+        } else {
+          errorEl.textContent = result.error;
+          errorEl.hidden = false;
+        }
+      });
+      return;
+    }
+
+    var qRow = e.target.closest(".tree-question-row");
+    if (qRow && !qRow.classList.contains("locked")) {
+      goToQuestion(qRow.dataset.qid);
+    }
+  });
+
+  document
+    .getElementById("expandAllPlan")
+    .addEventListener("click", function () {
+      planTreeExpanded = !planTreeExpanded;
+      this.textContent = planTreeExpanded ? "Collapse all" : "Expand all";
+      planList.querySelectorAll(".tree-node").forEach(function (n) {
+        n.classList.toggle("expanded", planTreeExpanded);
+      });
+    });
+
+  document
+    .getElementById("treeDirection")
+    .addEventListener("change", function () {
+      /* Flips the Plan pane between goal-rooted ("End at top", the
+         default) and foundation-rooted ("Start at top",
+         get_plan_tree(inverted=True)) -- same node shape either
+         way, so just a re-fetch + re-render, no renderer changes
+         needed. The <select> itself always shows which end is
+         currently on top, so there's nothing else to keep in sync. */
+      planTreeInverted = this.value === "start";
+      refreshPlan();
+    });
+
+  // ---- the practice loop itself ----
+
+  function loadQuestion() {
+    /* Fetch and render the current question. */
+    return callApi("get_current").then(renderQuestion);
+  }
+
+  function goToQuestion(qid) {
+    /* Switch the Question/Answer panes to a specific question (a
+       Plan-tree click), or, with qid falsy, to next_question()'s own
+       pick ("Next question") -- one place for the switch logic and
+       its unsubmitted-draft guard, regardless of entry point, same
+       as refreshMain() already does for goal/plan changes. No
+       trailing .catch here, matching refreshMain()'s own convention:
+       callApi() has already shown any failure via the error banner. */
+    function proceed() {
+      var fetchQuestion = qid
+        ? callApi("get_question", qid).then(renderQuestion)
+        : loadQuestion();
+
+      return fetchQuestion.then(refreshPlan);
+    }
+
+    if (answerDirty) {
+      showConfirm(
+        "You have an unsubmitted answer. Continue and discard it?",
+        proceed
+      );
+      return;
+    }
+
+    return proceed();
+  }
+
+  function showFeedback(result) {
+    /* Render a submit() result: correct/incorrect styling, the
+       feedback text, and the same mastery wording session.py's CLI
+       flow uses ("Mastery progress: n/mastery..." / "★ Mastered..!").
+
+       The button reads "Next question" (and actually advances)
+       whenever result.advance says so -- mastered, or correct with a
+       fresher pool sibling now recommended ahead of this question
+       (see warm_set() in session.py, which is what makes next_
+       question() prefer that sibling instead of this same question
+       twice in a row). Otherwise it's still the *same* question, so
+       it reads "Try again" and just clears the feedback card, leaving
+       the editor's contents untouched rather than silently resetting
+       them -- always true for an incorrect answer, and for a correct
+       one with no better alternative available yet. */
+    feedbackResult.hidden = false;
+    feedbackResult.classList.toggle("incorrect", !result.correct);
+    feedbackIcon.textContent = result.correct ? "✓" : "✕";
+
+    if (!result.correct) {
+      // Checked before result.mastered: under practice_mode, mastered
+      // is permanent (session.mastered()) once any attempt was ever
+      // correct, so a later incorrect attempt on an already-mastered
+      // question still reports mastered=true -- that must not read
+      // as "Correct!" for this submission.
+      feedbackVerdict.textContent = "Incorrect.";
+      feedbackDetail.textContent = result.feedback || "";
+    } else if (result.mastered) {
+      feedbackVerdict.textContent = "Correct!";
+      feedbackDetail.textContent = "★ Mastered " + current.title + "!";
+    } else {
+      feedbackVerdict.textContent = "Correct!";
+      feedbackDetail.textContent =
+        "Mastery progress: " +
+        result.streak +
+        "/" +
+        result.mastery +
+        " correct in a row.";
+    }
+
+    feedbackSolution.hidden = !result.solution;
+    if (result.solution) {
+      /* Raw Python source, not prose -- textContent (not
+         renderPromptHtml) so real code is shown verbatim: a literal
+         "<" stays safe without manual escaping, and "**"/"*" in the
+         source (exponentiation, multiplication) can't be misread as
+         Markdown emphasis the way running it through the prompt
+         renderer would. <pre> preserves indentation/newlines with no
+         white-space:pre-wrap needed. */
+      feedbackSolutionCode.textContent = result.solution;
+    }
+
+    feedbackLearnMore.hidden = !result.learn_more;
+    if (result.learn_more) {
+      feedbackLearnMore.innerHTML = renderPromptHtml(result.learn_more);
+      renderMath(feedbackLearnMore);
+    } else {
+      feedbackLearnMore.innerHTML = "";
+    }
+
+    var advancing = result.advance;
+    nextBtn.textContent = advancing ? "Next question" : "Try again";
+    nextBtn.dataset.mode = advancing ? "next" : "retry";
+    nextBtn.hidden = false;
+  }
+
+  submitBtn.addEventListener("click", function () {
+    if (!current) {
+      return;
+    }
+
+    var qid = current.id;
+    var response = collectResponse();
+    submitBtn.disabled = true;
+    setAnswerDirty(false); // it's been submitted, whatever the result
+
+    callApi("submit", qid, response)
+      .then(function (result) {
+        showFeedback(result);
+        return refreshPlan();
+      })
+      .finally(function () {
+        submitBtn.disabled = false;
+      })
+      .catch(function () {}); // already shown via callApi's banner
+  });
+
+  nextBtn.addEventListener("click", function () {
+    if (nextBtn.dataset.mode === "retry") {
+      /* Same question -- just clear the feedback card and let the
+         student revise/resubmit; no re-fetch, so nothing in the
+         editor is touched. */
+      feedbackResult.hidden = true;
+      nextBtn.hidden = true;
+      submitBtn.disabled = false;
+      return;
+    }
+
+    goToQuestion(null);
+  });
+
+  // ---- generic confirm dialog (force-retry prompts, delete-plan) ----
+
+  var confirmOverlay = document.getElementById("confirmOverlay");
+  var confirmMessage = document.getElementById("confirmMessage");
+  var pendingConfirm = null;
+
+  function showConfirm(message, onConfirm) {
+    /* A reusable yes/no prompt -- used for the "this would discard
+       unsaved goals"/"this plan already exists" force-retry case,
+       and for a client-side-only delete confirmation (the CLI needs
+       no --force to delete a plan, but a GUI click should still ask,
+       since typing the command *is* the confirmation on the CLI and
+       a click isn't). */
+    confirmMessage.textContent = message;
+    pendingConfirm = onConfirm;
+    confirmOverlay.hidden = false;
+  }
+
+  function hideConfirm() {
+    pendingConfirm = null;
+    confirmOverlay.hidden = true;
+  }
+
+  document.getElementById("confirmCancel").addEventListener("click", hideConfirm);
+  document.getElementById("confirmOk").addEventListener("click", function () {
+    var action = pendingConfirm;
+    hideConfirm();
+    if (action) {
+      action();
+    }
+  });
+
+  // ---- generic info dialog (one OK button, nothing to confirm) ----
+
+  var infoOverlay = document.getElementById("infoOverlay");
+  var infoMessage = document.getElementById("infoMessage");
+
+  function showInfo(message) {
+    /* A one-button, acknowledge-only dialog -- used for the
+       code_handwritten shortfall report after Apply, where there's
+       nothing to confirm or cancel, just something to read. Supports
+       multi-line text via white-space: pre-wrap (see style.css's
+       .info-message rule). */
+    infoMessage.textContent = message;
+    infoOverlay.hidden = false;
+  }
+
+  document.getElementById("infoOk").addEventListener("click", function () {
+    infoOverlay.hidden = true;
+  });
+
+  // ---- plan/goal management ----
+
+  var planModal = document.getElementById("planModal");
+  var goalList = document.getElementById("goalList");
+  var goalInput = document.getElementById("goalInput");
+  var goalError = document.getElementById("goalError");
+  var savedPlanList = document.getElementById("savedPlanList");
+  var copyPlanSrcSelect = document.getElementById("copyPlanSrcSelect");
+  var copyPlanDstInput = document.getElementById("copyPlanDstInput");
+  var copyPlanError = document.getElementById("copyPlanError");
+  var newPlanNameInput = document.getElementById("newPlanNameInput");
+  var newPlanError = document.getElementById("newPlanError");
+  var planNameInput = document.getElementById("planNameInput");
+  var planSaveError = document.getElementById("planSaveError");
+
+  function refreshMain() {
+    /* Goal/plan changes can change what's being practiced -- re-fetch
+       the actual practice-loop state, not just the modal's own
+       lists. If there's an unsubmitted draft, loadQuestion() would
+       silently replace it (same question or not), so confirm first --
+       the modal's own lists already reflect the change regardless;
+       only the practice view waits on this. */
+    if (answerDirty) {
+      showConfirm(
+        "You have an unsubmitted answer. Continue and discard it?",
+        function () {
+          loadQuestion().then(refreshPlan);
+        }
+      );
+      return;
+    }
+
+    return loadQuestion().then(refreshPlan);
+  }
+
+  function renderGoalList(goals) {
+    if (!goals.length) {
+      goalList.innerHTML = '<p class="plan-empty">No goals set.</p>';
+      return;
+    }
+
+    goalList.innerHTML = goals
+      .map(function (g) {
+        return (
+          '<div class="goal-row"><span>' +
+          escapeHtml(g) +
+          '</span><button class="icon-btn remove-goal-btn" data-name="' +
+          escapeHtml(g) +
+          '" title="Remove">✕</button></div>'
+        );
+      })
+      .join("");
+  }
+
+  function renderSavedPlanList(plans) {
+    if (!plans.length) {
+      savedPlanList.innerHTML =
+        '<p class="plan-empty">No saved plans yet.</p>';
+      return;
+    }
+
+    savedPlanList.innerHTML = plans
+      .map(function (p) {
+        return (
+          '<div class="saved-plan-row' +
+          (p.active ? " active" : "") +
+          '"><div><span class="saved-plan-name">' +
+          escapeHtml(p.name) +
+          (p.active ? '<span class="active-badge">active</span>' : "") +
+          '</span><div class="saved-plan-goals">' +
+          (escapeHtml(p.goals.join(", ")) || "(no goals)") +
+          '</div></div><div class="saved-plan-actions">' +
+          '<button class="btn use-plan-btn" data-name="' +
+          escapeHtml(p.name) +
+          '"' +
+          (p.active ? " disabled" : "") +
+          ">Use</button>" +
+          '<button class="icon-btn delete-plan-btn" data-name="' +
+          escapeHtml(p.name) +
+          '" title="Delete">✕</button></div></div>'
+        );
+      })
+      .join("");
+  }
+
+  function renderCopyPlanOptions(plans) {
+    /* Populates the "Copy plan" SRC dropdown from the same
+       saved-plans list already fetched for "Saved plans" -- a
+       <select> over free text avoids a typo'd SRC name silently
+       resolving to nothing. */
+    copyPlanSrcSelect.innerHTML = plans
+      .map(function (p) {
+        return (
+          '<option value="' +
+          escapeHtml(p.name) +
+          '">' +
+          escapeHtml(p.name) +
+          "</option>"
+        );
+      })
+      .join("");
+  }
+
+  function refreshModalLists() {
+    return Promise.all([
+      callApi("get_goals").then(renderGoalList),
+      callApi("get_plans").then(function (plans) {
+        renderSavedPlanList(plans);
+        renderCopyPlanOptions(plans);
+      }),
+    ]);
+  }
+
+  function openPlanModal() {
+    goalError.hidden = true;
+    copyPlanError.hidden = true;
+    newPlanError.hidden = true;
+    planSaveError.hidden = true;
+    goalInput.value = "";
+    copyPlanDstInput.value = "";
+    newPlanNameInput.value = "";
+    planNameInput.value = "";
+    planModal.hidden = false;
+    refreshModalLists();
+  }
+
+  document.getElementById("changePlan").addEventListener("click", openPlanModal);
+
+  function closePlanModal() {
+    planModal.hidden = true;
+  }
+
+  document.getElementById("planModalClose").addEventListener("click", closePlanModal);
+  document.getElementById("planModalDone").addEventListener("click", closePlanModal);
+
+  document.getElementById("goalAddBtn").addEventListener("click", function () {
+    var name = goalInput.value.trim();
+    if (!name) {
+      return;
+    }
+
+    callApi("add_goal", name).then(function (result) {
+      if (result.ok) {
+        goalInput.value = "";
+        goalError.hidden = true;
+        refreshModalLists();
+        refreshMain();
+      } else {
+        goalError.textContent = result.error;
+        goalError.hidden = false;
+      }
+    });
+  });
+
+  goalList.addEventListener("click", function (e) {
+    var btn = e.target.closest(".remove-goal-btn");
+    if (!btn) {
+      return;
+    }
+
+    callApi("remove_goal", btn.dataset.name).then(function () {
+      refreshModalLists();
+      refreshMain();
+    });
+  });
+
+  document.getElementById("copyPlanBtn").addEventListener("click", function () {
+    var src = copyPlanSrcSelect.value;
+    var dst = copyPlanDstInput.value.trim();
+    if (!src || !dst) {
+      return;
+    }
+
+    function attempt(force) {
+      callApi("copy_plan", src, dst, force).then(function (result) {
+        if (result.ok) {
+          copyPlanDstInput.value = "";
+          copyPlanError.hidden = true;
+          refreshModalLists();
+          refreshMain();
+        } else if (result.needs_force) {
+          showConfirm(result.error + " Overwrite it?", function () {
+            attempt(true);
+          });
+        } else {
+          copyPlanError.textContent = result.error;
+          copyPlanError.hidden = false;
+        }
+      });
+    }
+
+    attempt(false);
+  });
+
+  document.getElementById("newPlanBtn").addEventListener("click", function () {
+    /* Always starts empty and switches to it -- distinct from "Save
+       current goals as...", which persists whatever's already set.
+       This is the natural action for "I already have a plan active
+       and want to start a different one from scratch." */
+    var name = newPlanNameInput.value.trim();
+    if (!name) {
+      return;
+    }
+
+    function attempt(force) {
+      callApi("new_plan", name, force).then(function (result) {
+        if (result.ok) {
+          newPlanNameInput.value = "";
+          newPlanError.hidden = true;
+          refreshModalLists();
+          refreshMain();
+        } else if (result.needs_force) {
+          showConfirm(result.error + " Continue anyway?", function () {
+            attempt(true);
+          });
+        } else {
+          newPlanError.textContent = result.error;
+          newPlanError.hidden = false;
+        }
+      });
+    }
+
+    attempt(false);
+  });
+
+  document.getElementById("savePlanBtn").addEventListener("click", function () {
+    var name = planNameInput.value.trim();
+    if (!name) {
+      return;
+    }
+
+    function attempt(force) {
+      callApi("save_plan", name, force).then(function (result) {
+        if (result.ok) {
+          planNameInput.value = "";
+          planSaveError.hidden = true;
+          refreshModalLists();
+        } else if (result.needs_force) {
+          showConfirm(result.error + " Overwrite it?", function () {
+            attempt(true);
+          });
+        } else {
+          planSaveError.textContent = result.error;
+          planSaveError.hidden = false;
+        }
+      });
+    }
+
+    attempt(false);
+  });
+
+  savedPlanList.addEventListener("click", function (e) {
+    var useBtn = e.target.closest(".use-plan-btn");
+    var deleteBtn = e.target.closest(".delete-plan-btn");
+
+    if (useBtn) {
+      var name = useBtn.dataset.name;
+
+      function attempt(force) {
+        callApi("use_plan", name, force).then(function (result) {
+          if (result.ok) {
+            /* Stays open on purpose: switching a plan active is a
+               reasonable point to immediately keep editing goals,
+               without reopening the modal. "Done" (or the X) closes
+               it explicitly. Refresh the modal's own lists too, since
+               "Current goals" now belongs to the newly active plan. */
+            refreshModalLists();
+            refreshMain();
+          } else if (result.needs_force) {
+            showConfirm(result.error + " Switch anyway?", function () {
+              attempt(true);
+            });
+          } else {
+            showError(result.error);
+          }
+        });
+      }
+
+      attempt(false);
+    } else if (deleteBtn) {
+      var deleteName = deleteBtn.dataset.name;
+      showConfirm("Delete plan \"" + deleteName + "\"? This can't be undone.", function () {
+        callApi("delete_plan", deleteName).then(function (result) {
+          if (result.ok) {
+            refreshModalLists();
+          } else {
+            showError(result.error);
+          }
+        });
+      });
+    }
+  });
+
+  // ---- settings (module search directories, home switching) ----
+
+  var settingsModal = document.getElementById("settingsModal");
+  var settingsCurrentHome = document.getElementById("settingsCurrentHome");
+  var settingsHomePath = document.getElementById("settingsHomePath");
+  var settingsHomeError = document.getElementById("settingsHomeError");
+  var moduleDirList = document.getElementById("moduleDirList");
+  var includeBundledCheckbox = document.getElementById(
+    "includeBundledCheckbox"
+  );
+  var moduleSettingsError = document.getElementById("moduleSettingsError");
+  var practiceModeToggle = document.getElementById("practiceModeToggle");
+  var practiceModeOptions = practiceModeToggle.querySelectorAll(
+    ".segmented-option"
+  );
+  var practiceModeSettingsError = document.getElementById(
+    "practiceModeSettingsError"
+  );
+  var masteryOverrideLabel = document.getElementById("masteryOverrideLabel");
+  var masteryOverrideInput = document.getElementById("masteryOverrideInput");
+  var requireFullPoolsCheckbox = document.getElementById(
+    "requireFullPoolsCheckbox"
+  );
+  var masterySettingsError = document.getElementById("masterySettingsError");
+  var mcRandomizeCheckbox = document.getElementById("mcRandomizeCheckbox");
+  var mcRandomizeSettingsError = document.getElementById(
+    "mcRandomizeSettingsError"
+  );
+  var learnMoreOnWrongCheckbox = document.getElementById(
+    "learnMoreOnWrongCheckbox"
+  );
+  var learnMoreOnRightCheckbox = document.getElementById(
+    "learnMoreOnRightCheckbox"
+  );
+  var learnMoreSettingsError = document.getElementById(
+    "learnMoreSettingsError"
+  );
+  var codeHandwrittenList = document.getElementById("codeHandwrittenList");
+  var codeHandwrittenConceptSelect = document.getElementById(
+    "codeHandwrittenConceptSelect"
+  );
+  var codeHandwrittenAddBtn = document.getElementById("codeHandwrittenAddBtn");
+  var codeHandwrittenApplyAllUnconfiguredBtn = document.getElementById(
+    "codeHandwrittenApplyAllUnconfiguredBtn"
+  );
+  var codeHandwrittenEditor = document.getElementById("codeHandwrittenEditor");
+  var codeHandwrittenEditorLabel = document.getElementById(
+    "codeHandwrittenEditorLabel"
+  );
+  var codeHandwrittenCountInput = document.getElementById(
+    "codeHandwrittenCountInput"
+  );
+  var codeHandwrittenSaveRowBtn = document.getElementById(
+    "codeHandwrittenSaveRowBtn"
+  );
+  var codeHandwrittenCancelRowBtn = document.getElementById(
+    "codeHandwrittenCancelRowBtn"
+  );
+  var codeSettingsError = document.getElementById("codeSettingsError");
+  var typeMixList = document.getElementById("typeMixList");
+  var typeMixConceptSelect = document.getElementById("typeMixConceptSelect");
+  var typeMixAddBtn = document.getElementById("typeMixAddBtn");
+  var typeMixApplyAllUnconfiguredBtn = document.getElementById(
+    "typeMixApplyAllUnconfiguredBtn"
+  );
+  var typeMixEditor = document.getElementById("typeMixEditor");
+  var typeMixEditorLabel = document.getElementById("typeMixEditorLabel");
+  var typeMixEditorRows = document.getElementById("typeMixEditorRows");
+  var typeMixSaveRowBtn = document.getElementById("typeMixSaveRowBtn");
+  var typeMixCancelRowBtn = document.getElementById("typeMixCancelRowBtn");
+  var typeMixSettingsError = document.getElementById("typeMixSettingsError");
+
+  var pendingHomePath = null; // chosen via "Choose…", not yet switched to
+  var stagedModulePaths = []; // edited locally until "Apply settings and
+  // exit" (see settingsApplyBtn's handler below)
+  var moduleSettingsDirty = false; // staged edits not yet applied -- see
+  // requestCloseSettingsModal()'s discard-confirm below.
+  var practiceModeSettingsDirty = false; // same, for the mode toggle
+  var masterySettingsDirty = false; // same, for the mastery/pools section
+  var mcRandomizeSettingsDirty = false; // same, for the mc-randomize checkbox
+  var learnMoreSettingsDirty = false; // same, for the learn-more checkboxes
+  var codeSettingsDirty = false; // same, for the code-questions section
+  var typeMixSettingsDirty = false; // same, for the type-mix section
+  var stagedCodeHandwritten = {}; // {concept: count}, count a
+  // non-negative int or the literal "all", edited locally
+  var codeHandwrittenEligibleCounts = {}; // {concept: int}, read-only
+  // reference data fetched once per Settings-modal open, for the
+  // concept picker and the list's "(of N eligible)" notes
+  var codeHandwrittenShortfalls = {}; // {concept: {requested,
+  // available}}, fetched once per Settings-modal open -- lets
+  // applyCodeSettings() re-show the shortfall dialog on Apply even
+  // when the section wasn't touched this session (see its own
+  // comment), kept in sync with the freshest result after an actual
+  // save
+  var codeHandwrittenEditorConcept = null; // the concept the editor is
+  // currently for, or the literal "__all_unconfigured__" -- read by
+  // codeHandwrittenSaveRowBtn's handler
+  var stagedTypeMix = {}; // {concept: {type: weight}}, edited locally
+  var conceptTypeCounts = {}; // {concept: {type: count}}, read-only
+  // reference data fetched once per Settings-modal open, for the
+  // concept picker and the editor's per-type "(N available)" notes
+  var typeMixEditorMode = null; // {kind: "concept", concept} or
+  // {kind: "all-unconfigured"} -- which of the two add flows the open
+  // editor is currently for, read by typeMixSaveRowBtn's handler to
+  // decide whether to stage one concept's weights or many at once.
+
+  function renderModuleDirList() {
+    /* Render the staged (unsaved) module search directories -- a
+       goal-row per path, index-addressed since a directory path isn't
+       guaranteed unique the way a goal name is. */
+    if (!stagedModulePaths.length) {
+      moduleDirList.innerHTML =
+        '<p class="plan-empty">No extra directories added.</p>';
+      return;
+    }
+
+    moduleDirList.innerHTML = stagedModulePaths
+      .map(function (p, i) {
+        return (
+          '<div class="goal-row"><span class="dir-path">' +
+          escapeHtml(p) +
+          '</span><button class="icon-btn remove-module-dir-btn" ' +
+          'data-index="' +
+          i +
+          '" title="Remove">✕</button></div>'
+        );
+      })
+      .join("");
+  }
+
+  function updateMasteryOverrideDisabledState() {
+    /* Mastery override has no effect once Practice Mode is selected
+       (one correct attempt always masters a question there) -- grey
+       it out to make that visible, reflecting the *staged* toggle
+       choice live, even before "Apply settings and exit" is clicked. */
+    var disabled = practiceModeToggle.dataset.active === "practice";
+    masteryOverrideInput.disabled = disabled;
+    masteryOverrideLabel.classList.toggle("settings-disabled", disabled);
+  }
+
+  function setPracticeModeActive(value) {
+    /* Set practiceModeToggle's active mode and keep its buttons'
+       aria-checked in sync -- shared by the click handler and
+       openSettingsModal's initial load from get_practice_mode. */
+    practiceModeToggle.dataset.active = value;
+    practiceModeOptions.forEach(function (opt) {
+      opt.setAttribute("aria-checked", String(opt.dataset.value === value));
+    });
+  }
+
+  function equalizeButtonWidths(group) {
+    /* Forces every .segmented-option in group to the same width --
+       the widest one's own natural width, so nothing clips -- which
+       is what lets a plain 1fr/1fr grid still divide evenly even
+       though .center-row shrink-wraps the control to its content
+       instead of stretching it across the section. Must run after
+       the Settings modal is actually visible: a [hidden] element's
+       offsetWidth is 0, so measuring any earlier would equalize
+       everything to zero. The two labels are static text, so this
+       only needs to run once per modal open, not on every click. */
+    var options = Array.prototype.slice.call(
+      group.querySelectorAll(".segmented-option")
+    );
+
+    options.forEach(function (opt) {
+      opt.style.width = "";
+    });
+    var maxWidth = Math.max.apply(
+      Math,
+      options.map(function (opt) {
+        return opt.offsetWidth;
+      })
+    );
+    options.forEach(function (opt) {
+      opt.style.width = maxWidth + "px";
+    });
+  }
+
+  function openSettingsModal() {
+    settingsHomeError.hidden = true;
+    moduleSettingsError.hidden = true;
+    practiceModeSettingsError.hidden = true;
+    masterySettingsError.hidden = true;
+    codeSettingsError.hidden = true;
+    typeMixSettingsError.hidden = true;
+    pendingHomePath = null;
+    settingsHomePath.value = "";
+    setModuleSettingsDirty(false);
+    setPracticeModeSettingsDirty(false);
+    setMasterySettingsDirty(false);
+    setMcRandomizeSettingsDirty(false);
+    setCodeSettingsDirty(false);
+    setTypeMixSettingsDirty(false);
+    closeCodeHandwrittenEditor();
+    closeTypeMixEditor();
+    settingsModal.hidden = false;
+    equalizeButtonWidths(practiceModeToggle); // only valid once visible
+
+    callApi("get_settings").then(function (s) {
+      settingsCurrentHome.textContent = "Current: " + s.home;
+      stagedModulePaths = s.module_paths.slice();
+      includeBundledCheckbox.checked = s.include_bundled;
+      renderModuleDirList();
+    });
+
+    callApi("get_practice_mode").then(function (s) {
+      setPracticeModeActive(s.practice_mode ? "practice" : "proficiency");
+      updateMasteryOverrideDisabledState();
+    });
+
+    callApi("get_mastery_settings").then(function (s) {
+      masteryOverrideInput.value =
+        s.mastery_override === null ? "" : s.mastery_override;
+      requireFullPoolsCheckbox.checked = s.require_full_pools;
+    });
+
+    callApi("get_mc_randomize").then(function (s) {
+      mcRandomizeCheckbox.checked = s.randomize_mc_choices;
+    });
+
+    callApi("get_learn_more_settings").then(function (s) {
+      learnMoreOnWrongCheckbox.checked = s.learn_more_on_wrong;
+      learnMoreOnRightCheckbox.checked = s.learn_more_on_right;
+    });
+
+    callApi("get_code_handwritten_settings").then(function (s) {
+      stagedCodeHandwritten = s;
+      renderCodeHandwrittenList();
+    });
+
+    callApi("get_code_handwritten_eligible_counts").then(function (s) {
+      codeHandwrittenEligibleCounts = s;
+      populateCodeHandwrittenConceptSelect();
+      renderCodeHandwrittenList(); // re-render with eligible counts now in
+    });
+
+    callApi("get_code_handwritten_shortfalls").then(function (s) {
+      codeHandwrittenShortfalls = s;
+    });
+
+    callApi("get_type_mix_settings").then(function (s) {
+      stagedTypeMix = s;
+      renderTypeMixList();
+    });
+
+    callApi("get_concept_type_counts").then(function (s) {
+      conceptTypeCounts = s;
+      populateTypeMixConceptSelect();
+    });
+  }
+
+  document
+    .getElementById("settingsBtn")
+    .addEventListener("click", openSettingsModal);
+
+  function closeSettingsModal() {
+    settingsModal.hidden = true;
+  }
+
+  function requestCloseSettingsModal() {
+    /* Closing via the X -- unlike "Apply settings and exit" below --
+       does not apply anything, so staged edits in either section (or
+       a chosen-but-not-yet-switched-to home) would otherwise be
+       silently thrown away, the same class of bug the practice
+       view's answerDirty check exists to prevent for an unsubmitted
+       answer.
+
+       A standing code_handwritten shortfall is reported here too,
+       the same as on Apply -- it's a problem with what's already
+       saved, not something this particular discard-or-not decision
+       creates or fixes, so it's shown regardless of which branch
+       below is taken. */
+    if (
+      moduleSettingsDirty ||
+      practiceModeSettingsDirty ||
+      masterySettingsDirty ||
+      codeSettingsDirty ||
+      typeMixSettingsDirty ||
+      pendingHomePath
+    ) {
+      showConfirm(
+        "You have unsaved settings changes. Continue and discard them?",
+        function () {
+          /* The user just explicitly chose to discard these -- clear
+             every staged flag so a later app-exit doesn't ask about
+             the same already-discarded changes all over again. */
+          setModuleSettingsDirty(false);
+          setMasterySettingsDirty(false);
+          setCodeSettingsDirty(false);
+          setTypeMixSettingsDirty(false);
+          pendingHomePath = null;
+          showCodeHandwrittenShortfallsIfAny(codeHandwrittenShortfalls);
+          closeSettingsModal();
+        }
+      );
+      return;
+    }
+
+    showCodeHandwrittenShortfallsIfAny(codeHandwrittenShortfalls);
+    closeSettingsModal();
+  }
+
+  document
+    .getElementById("settingsModalClose")
+    .addEventListener("click", requestCloseSettingsModal);
+
+  // ---- About modal ----
+
+  var aboutModal = document.getElementById("aboutModal");
+  var aboutName = document.getElementById("aboutName");
+  var aboutVersion = document.getElementById("aboutVersion");
+  var aboutCredits = document.getElementById("aboutCredits");
+  var aboutLicense = document.getElementById("aboutLicense");
+
+  function openAboutModal() {
+    /* Pure read-only display -- no staged edits, so no discard-
+       confirm needed on close, unlike Settings. Credits is ordinary
+       prose (hand-wrapped in docs/credits.rst's own source, the same
+       convention question prompts use), so it's run through the same
+       renderPromptHtml() paragraph-reflow logic rather than shown
+       verbatim; the license text is shown exactly as the LICENSE
+       file has it, via .textContent plus CSS white-space: pre-wrap,
+       since that's an intentionally-formatted document, not
+       hand-wrapped prose meant to reflow. */
+    aboutModal.hidden = false;
+    callApi("get_about").then(function (about) {
+      aboutName.textContent = about.name;
+      aboutVersion.textContent = "Version " + about.version;
+      aboutCredits.innerHTML = renderPromptHtml(about.credits);
+      aboutLicense.textContent = about.license;
+    });
+  }
+
+  document.getElementById("aboutBtn").addEventListener("click", openAboutModal);
+
+  // ---- certificate (locked clones only) ----
+
+  document
+    .getElementById("certificateBtn")
+    .addEventListener("click", function () {
+      callApi("generate_certificate").then(function (result) {
+        if (!result.ok) {
+          showError(result.error);
+          return;
+        }
+        if (result.path) {
+          showStatus("Certificate saved to " + result.path);
+        }
+        // A null path means the save dialog was cancelled -- nothing
+        // to say.
+      });
+    });
+
+  function closeAboutModal() {
+    aboutModal.hidden = true;
+  }
+
+  document
+    .getElementById("aboutModalClose")
+    .addEventListener("click", closeAboutModal);
+  document
+    .getElementById("aboutModalDone")
+    .addEventListener("click", closeAboutModal);
+
+  // ---- help (placeholder) ----
+
+  var helpModal = document.getElementById("helpModal");
+
+  function openHelpModal() {
+    /* A static placeholder -- no Api call needed at all, unlike
+       About's get_about(), since there's nothing to fetch yet. */
+    helpModal.hidden = false;
+  }
+
+  document.getElementById("helpBtn").addEventListener("click", openHelpModal);
+
+  function closeHelpModal() {
+    helpModal.hidden = true;
+  }
+
+  document
+    .getElementById("helpModalClose")
+    .addEventListener("click", closeHelpModal);
+  document
+    .getElementById("helpModalDone")
+    .addEventListener("click", closeHelpModal);
+
+  // ---- mint clones ----
+
+  var mintModal = document.getElementById("mintModal");
+  var mintOutDirPath = document.getElementById("mintOutDirPath");
+  var mintCountInput = document.getElementById("mintCountInput");
+  var mintZipCheckbox = document.getElementById("mintZipCheckbox");
+  var mintPasswordsPath = document.getElementById("mintPasswordsPath");
+  var mintNoPasswordCheckbox = document.getElementById(
+    "mintNoPasswordCheckbox"
+  );
+  var mintChoosePasswordsBtn = document.getElementById(
+    "mintChoosePasswordsBtn"
+  );
+  var mintError = document.getElementById("mintError");
+  var mintResultSection = document.getElementById("mintResultSection");
+  var mintResultList = document.getElementById("mintResultList");
+  var mintRosterNote = document.getElementById("mintRosterNote");
+  var mintResultText = null; // the currently-shown result, plain
+  // text, for "Download as text" below -- null whenever the result
+  // section is hidden (nothing valid to download yet).
+
+  function openMintModal() {
+    /* Pure "run an action" utility like Verify -- no staged edits
+       that closing without saving would lose, so no discard-confirm
+       needed. Resets every field and any previous result on each
+       open, so a stale result from a prior mint run never lingers
+       into the next one. */
+    mintOutDirPath.value = "";
+    mintCountInput.value = "1";
+    mintCountInput.disabled = false;
+    mintZipCheckbox.checked = false;
+    mintPasswordsPath.value = "";
+    mintNoPasswordCheckbox.checked = false;
+    mintPasswordsPath.disabled = false;
+    mintChoosePasswordsBtn.disabled = false;
+    mintError.hidden = true;
+    mintResultSection.hidden = true;
+    mintResultList.innerHTML = "";
+    mintRosterNote.textContent = "";
+    mintResultText = null;
+    mintModal.hidden = false;
+  }
+
+  document.getElementById("mintBtn").addEventListener("click", openMintModal);
+
+  function closeMintModal() {
+    mintModal.hidden = true;
+  }
+
+  document
+    .getElementById("mintModalClose")
+    .addEventListener("click", closeMintModal);
+  document
+    .getElementById("mintModalDone")
+    .addEventListener("click", closeMintModal);
+
+  document
+    .getElementById("mintChooseOutDirBtn")
+    .addEventListener("click", function () {
+      callApi("pick_directory").then(function (path) {
+        if (path === null) {
+          return; // dialog was cancelled
+        }
+        mintOutDirPath.value = path;
+      });
+    });
+
+  mintNoPasswordCheckbox.addEventListener("change", function () {
+    /* A passwords file is meaningless once every clone in the batch
+       gets the same fixed empty password instead -- mint.mint_clones
+       itself rejects the combination, but disabling the picker here
+       keeps the UI from ever offering an invalid combination in the
+       first place, rather than only catching it server-side. Count
+       is pinned to 1 and disabled too: the whole point of a
+       no-password clone is one bundle copied as many times as
+       wanted outside pblearn, not minting several distinct bundles
+       that would each separately need to be copied. */
+    var noPassword = mintNoPasswordCheckbox.checked;
+    mintPasswordsPath.disabled = noPassword;
+    mintChoosePasswordsBtn.disabled = noPassword;
+    mintCountInput.disabled = noPassword;
+    if (noPassword) {
+      mintPasswordsPath.value = "";
+      mintCountInput.value = "1";
+    }
+  });
+
+  document
+    .getElementById("mintChoosePasswordsBtn")
+    .addEventListener("click", function () {
+      callApi("pick_file", [
+        "Text files (*.txt)",
+        "All files (*.*)",
+      ]).then(function (path) {
+        if (path === null) {
+          return; // dialog was cancelled
+        }
+        mintPasswordsPath.value = path;
+      });
+    });
+
+  document
+    .getElementById("mintRunBtn")
+    .addEventListener("click", function () {
+      var outDir = mintOutDirPath.value.trim();
+      var rawCount = mintCountInput.value.trim();
+
+      if (!outDir) {
+        mintError.textContent = "Choose an output directory.";
+        mintError.hidden = false;
+        mintResultSection.hidden = true;
+        mintResultText = null;
+        return;
+      }
+
+      /* Mirrors masteryOverrideInput's own whole-number-only check --
+         this field isn't restricted to whole numbers by the browser
+         alone either. */
+      if (!/^\d+$/.test(rawCount) || parseInt(rawCount, 10) < 1) {
+        mintError.textContent =
+          "Number of clones must be a whole number of 1 or more.";
+        mintError.hidden = false;
+        mintResultSection.hidden = true;
+        mintResultText = null;
+        return;
+      }
+
+      var count = parseInt(rawCount, 10);
+      var noPassword = mintNoPasswordCheckbox.checked;
+      var passwordsFile = noPassword
+        ? null
+        : mintPasswordsPath.value.trim() || null;
+
+      callApi(
+        "mint_clones",
+        count,
+        outDir,
+        mintZipCheckbox.checked,
+        passwordsFile,
+        noPassword
+      ).then(function (result) {
+        if (!result.ok) {
+          mintError.textContent = result.error;
+          mintError.hidden = false;
+          mintResultSection.hidden = true;
+          mintResultText = null;
+          return;
+        }
+
+        mintError.hidden = true;
+
+        mintResultList.innerHTML = result.rows
+          .map(function (row) {
+            return (
+              '<div class="goal-row"><span class="dir-path">' +
+              escapeHtml(row.clone_id) +
+              (row.password === null
+                ? "  (no password)"
+                : "  password: " + escapeHtml(row.password)) +
+              "</span></div>"
+            );
+          })
+          .join("");
+        mintRosterNote.textContent = "Roster: " + result.roster_path;
+
+        /* The same list, as one plain-text block -- what "Download
+           as text" below saves, mirroring pblearn mint's own CLI
+           output. */
+        mintResultText =
+          "Minted " +
+          result.rows.length +
+          " clone(s) under " +
+          outDir +
+          ":\n" +
+          result.rows
+            .map(function (row) {
+              return (
+                "  " +
+                row.clone_id +
+                (row.password === null
+                  ? "  (no password)"
+                  : "  password: " + row.password)
+              );
+            })
+            .join("\n") +
+          "\nRoster: " +
+          result.roster_path;
+
+        mintResultSection.hidden = false;
+      });
+    });
+
+  document
+    .getElementById("mintDownloadTextBtn")
+    .addEventListener("click", function () {
+      if (!mintResultText) {
+        return;
+      }
+
+      callApi(
+        "save_text_file",
+        mintResultText,
+        "pblearn-mint-results.txt"
+      ).then(function (result) {
+        if (!result.ok) {
+          mintError.textContent = result.error;
+          mintError.hidden = false;
+          return;
+        }
+        if (result.path) {
+          showStatus("Results saved to " + result.path);
+        }
+        // A null path means the save dialog was cancelled -- nothing
+        // to say.
+      });
+    });
+
+  // ---- verify a certificate ----
+
+  var verifyModal = document.getElementById("verifyModal");
+  var verifyQueueList = document.getElementById("verifyQueueList");
+  var verifyEnvelopeInput = document.getElementById("verifyEnvelopeInput");
+  var verifyRosterPath = document.getElementById("verifyRosterPath");
+  var verifyError = document.getElementById("verifyError");
+  var verifyResultSection = document.getElementById("verifyResultSection");
+  var verifyResultList = document.getElementById("verifyResultList");
+
+  var verifyQueue = []; // {label, envelope, error} -- staged
+  // certificates to verify; error set (envelope null) means this
+  // one already failed to decode when it was picked, so it becomes
+  // a failed result directly, with no verify_certificate call at all.
+  var verifyPastedCount = 0; // numbers successive "Pasted
+  // certificate N" labels as they're added.
+  var verifyResults = null; // the last "Verify all" run's results,
+  // for the two download buttons below -- null until a run
+  // completes, so neither can download stale or nonexistent data.
+
+  function renderVerifyQueueList() {
+    /* Mirrors renderModuleDirList()'s own shape -- a removable row
+       per queued certificate, index-addressed the same way. */
+    if (!verifyQueue.length) {
+      verifyQueueList.innerHTML =
+        '<p class="plan-empty">No certificates added yet.</p>';
+      return;
+    }
+
+    verifyQueueList.innerHTML = verifyQueue
+      .map(function (entry, i) {
+        var label = escapeHtml(entry.label);
+        if (entry.error) {
+          label += " (won't decode)";
+        }
+        return (
+          '<div class="goal-row"><span class="dir-path">' +
+          label +
+          '</span><button class="icon-btn remove-verify-queue-btn" ' +
+          'data-index="' +
+          i +
+          '" title="Remove">✕</button></div>'
+        );
+      })
+      .join("");
+  }
+
+  function openVerifyModal() {
+    /* Pure read-only utility, like About -- no staged edits that
+       closing without saving would lose, so no discard-confirm
+       needed. Resets the queue, every field, and any previous
+       results on each open, so nothing from a prior batch lingers
+       into the next one. */
+    verifyQueue = [];
+    verifyPastedCount = 0;
+    verifyEnvelopeInput.value = "";
+    verifyRosterPath.value = "";
+    verifyError.hidden = true;
+    verifyResultSection.hidden = true;
+    verifyResultList.innerHTML = "";
+    verifyResults = null;
+    renderVerifyQueueList();
+    verifyModal.hidden = false;
+  }
+
+  document
+    .getElementById("verifyBtn")
+    .addEventListener("click", openVerifyModal);
+
+  function closeVerifyModal() {
+    verifyModal.hidden = true;
+  }
+
+  document
+    .getElementById("verifyModalClose")
+    .addEventListener("click", closeVerifyModal);
+  document
+    .getElementById("verifyModalDone")
+    .addEventListener("click", closeVerifyModal);
+
+  document
+    .getElementById("verifyChooseBadgeBtn")
+    .addEventListener("click", function () {
+      callApi("pick_certificate_files").then(function (rows) {
+        rows.forEach(function (row) {
+          verifyQueue.push({
+            label: row.path.split(/[\\/]/).pop(),
+            envelope: row.envelope,
+            error: row.error,
+          });
+        });
+        renderVerifyQueueList();
+      });
+    });
+
+  document
+    .getElementById("verifyAddPastedBtn")
+    .addEventListener("click", function () {
+      var envelope = verifyEnvelopeInput.value.trim();
+      if (!envelope) {
+        return;
+      }
+
+      verifyPastedCount += 1;
+      verifyQueue.push({
+        label: "Pasted certificate " + verifyPastedCount,
+        envelope: envelope,
+        error: null,
+      });
+      verifyEnvelopeInput.value = "";
+      renderVerifyQueueList();
+    });
+
+  verifyQueueList.addEventListener("click", function (e) {
+    var btn = e.target.closest(".remove-verify-queue-btn");
+    if (!btn) {
+      return;
+    }
+
+    verifyQueue.splice(Number(btn.dataset.index), 1);
+    renderVerifyQueueList();
+  });
+
+  document
+    .getElementById("verifyChooseRosterBtn")
+    .addEventListener("click", function () {
+      callApi("pick_file", [
+        "JSON files (*.json)",
+        "All files (*.*)",
+      ]).then(function (path) {
+        if (path === null) {
+          return; // dialog was cancelled
+        }
+        verifyRosterPath.value = path;
+      });
+    });
+
+  function formatMasteredConceptsText(nodes, prefix, root) {
+    /* Mirrors verify.py's own render_mastered_concepts exactly
+       (box-drawing characters and all), so the GUI's result reads
+       identically to `pblearn verify`'s own output -- and, since
+       it's plain text, is trivially selectable and downloadable as
+       one coherent block rather than scattered across styled HTML
+       elements. */
+    var lines = [];
+
+    nodes.forEach(function (node, i) {
+      var last = i === nodes.length - 1;
+      var branch = root ? "" : last ? "└─ " : "├─ ";
+      var label = node.name;
+      if (node.repeat) {
+        label += "  ↑ shown above";
+      }
+
+      lines.push(prefix + branch + label);
+
+      if (!node.repeat) {
+        var cont = root ? "" : last ? "   " : "│  ";
+        lines = lines.concat(
+          formatMasteredConceptsText(node.children || [], prefix + cont, false)
+        );
+      }
+    });
+
+    return lines;
+  }
+
+  function formatVerifyResultText(payload) {
+    /* payload is the certificate's own signed claim (see
+       badge.build_payload) -- the same data pblearn verify's CLI
+       output is built from, formatted the same way here so the two
+       match line for line. */
+    var lines = ["Valid certificate for clone " + payload.clone_id];
+    if (payload.practice_mode) {
+      lines.push(
+        "  ⚠ PRACTICE MODE -- earned under relaxed mastery " +
+          "rules, not a proficiency claim"
+      );
+    }
+    lines.push(
+      "  plan: " + payload.plan_id,
+      "  signed: " + new Date(payload.timestamp * 1000).toLocaleString(),
+      "  mastered (" +
+        payload.mastered.length +
+        "): " +
+        payload.mastered.join(", ")
+    );
+
+    var conceptTree = payload.mastered_concepts || [];
+    if (conceptTree.length) {
+      lines.push("  fully mastered concepts (end to start):");
+      formatMasteredConceptsText(conceptTree, "", true).forEach(function (
+        line
+      ) {
+        lines.push("    " + line);
+      });
+    }
+
+    var settings = payload.settings || {};
+    var settingsKeys = Object.keys(settings).sort();
+    if (settingsKeys.length) {
+      lines.push("  settings this was earned under:");
+      settingsKeys.forEach(function (key) {
+        lines.push("    " + key + ": " + settings[key]);
+      });
+    }
+
+    return lines.join("\n");
+  }
+
+  function renderVerifyResultList(results) {
+    /* For a single, successful result, show the same full detail
+       the single-certificate flow always showed (mastered list,
+       concept tree, settings) -- requested back directly, since a
+       one-certificate check is the common case and shouldn't need
+       a download just to see what was mastered. A single *failed*
+       result has nothing more to show than its own error, so it
+       falls through to the compact line below like any other
+       failure. Once there's more than one result, the compact
+       one-line-per-certificate summary is what scales; the full
+       detail for each one still goes into the exported file. */
+    if (results.length === 1 && results[0].ok) {
+      var only = results[0];
+      verifyResultList.innerHTML =
+        '<pre class="verify-result">' +
+        escapeHtml(only.label + "\n" + formatVerifyResultText(only.payload)) +
+        "</pre>";
+      return;
+    }
+
+    verifyResultList.innerHTML = results
+      .map(function (r) {
+        var text;
+        if (r.ok) {
+          text =
+            "✓ " +
+            escapeHtml(r.label) +
+            " — " +
+            escapeHtml(r.payload.plan_id) +
+            " (" +
+            r.payload.mastered.length +
+            " mastered)";
+        } else {
+          text = "✗ " + escapeHtml(r.label) + " — " + escapeHtml(r.error);
+        }
+        return (
+          '<div class="goal-row"><span class="dir-path">' +
+          text +
+          "</span></div>"
+        );
+      })
+      .join("");
+  }
+
+  document
+    .getElementById("verifyRunBtn")
+    .addEventListener("click", function () {
+      var rosterPath = verifyRosterPath.value.trim();
+
+      if (!verifyQueue.length || !rosterPath) {
+        /* Named specifically, not a blanket "add X and choose Y" --
+           reported directly as misleading when only one of the two
+           was actually missing. */
+        var missing = [];
+        if (!verifyQueue.length) {
+          missing.push("add at least one certificate");
+        }
+        if (!rosterPath) {
+          missing.push("choose a roster file");
+        }
+        verifyError.textContent = "Please " + missing.join(" and ") + ".";
+        verifyError.hidden = false;
+        verifyResultSection.hidden = true;
+        verifyResults = null;
+        return;
+      }
+
+      /* Each queued entry resolves to its own {label, ok, error,
+         payload} -- an entry that already failed to decode when
+         picked skips verify_certificate entirely and resolves
+         straight to its failure, so it still shows up as a result
+         row rather than being silently left out of the batch.
+         Order doesn't matter here (nothing downstream is
+         sequential), so Promise.all rather than a chain. */
+      var checks = verifyQueue.map(function (entry) {
+        if (entry.error) {
+          return Promise.resolve({
+            label: entry.label,
+            ok: false,
+            error: entry.error,
+            payload: null,
+          });
+        }
+
+        return callApi(
+          "verify_certificate",
+          entry.envelope,
+          rosterPath
+        ).then(function (result) {
+          return {
+            label: entry.label,
+            ok: result.ok,
+            error: result.error,
+            payload: result.payload,
+          };
+        });
+      });
+
+      Promise.all(checks).then(function (results) {
+        verifyError.hidden = true;
+        verifyResults = results;
+        renderVerifyResultList(results);
+        verifyResultSection.hidden = false;
+      });
+    });
+
+  document
+    .getElementById("verifyDownloadTextBtn")
+    .addEventListener("click", function () {
+      if (!verifyResults) {
+        return;
+      }
+
+      var text = verifyResults
+        .map(function (r) {
+          return r.ok
+            ? r.label + "\n" + formatVerifyResultText(r.payload)
+            : r.label + "\n  ERROR: " + r.error;
+        })
+        .join("\n\n");
+
+      callApi(
+        "save_text_file",
+        text,
+        "pblearn-verify-results.txt"
+      ).then(function (result) {
+        if (!result.ok) {
+          verifyError.textContent = result.error;
+          verifyError.hidden = false;
+          return;
+        }
+        if (result.path) {
+          showStatus("Results saved to " + result.path);
+        }
+        // A null path means the save dialog was cancelled -- nothing
+        // to say.
+      });
+    });
+
+  document
+    .getElementById("verifyDownloadSheetBtn")
+    .addEventListener("click", function () {
+      if (!verifyResults) {
+        return;
+      }
+
+      callApi(
+        "save_verify_results_spreadsheet",
+        verifyResults,
+        "pblearn-verify-results.xlsx"
+      ).then(function (result) {
+        if (!result.ok) {
+          verifyError.textContent = result.error;
+          verifyError.hidden = false;
+          return;
+        }
+        if (result.path) {
+          showStatus("Results saved to " + result.path);
+        }
+      });
+    });
+
+  document
+    .getElementById("settingsChooseHomeBtn")
+    .addEventListener("click", function () {
+      callApi("pick_directory").then(function (path) {
+        if (path === null) {
+          return; // dialog was cancelled
+        }
+        pendingHomePath = path;
+        settingsHomePath.value = path;
+      });
+    });
+
+  function applyHomeSwitch() {
+    /* The last step of "Apply settings and exit" -- the module and
+       mastery settings above have already been saved to the
+       *current* home by this point (see the handler below), so all
+       that's left is the home switch itself, if one was staged via
+       "Choose…". With nothing staged, there's nothing left to do but
+       close and refresh. Always confirmed, unconditionally, when
+       something *is* staged -- unlike refreshMain()'s answerDirty
+       gate, switching data directories is a much bigger action (an
+       entirely different progress file, possibly different content
+       entirely), so it asks first regardless of whether there's a
+       draft in progress. */
+    if (!pendingHomePath) {
+      closeSettingsModal();
+      refreshMain();
+      return;
+    }
+
+    showConfirm(
+      "Switch pblearn data directories to \"" +
+        pendingHomePath +
+        "\"?" +
+        (answerDirty ? " Any unsubmitted answer will be discarded." : ""),
+      function () {
+        callApi("change_home", pendingHomePath).then(function (result) {
+          if (result.ok) {
+            settingsHomeError.hidden = true;
+            pendingHomePath = null;
+            settingsHomePath.value = "";
+            closeSettingsModal();
+            loadQuestion()
+              .then(refreshPlan)
+              .catch(function () {});
+          } else {
+            settingsHomeError.textContent = result.error;
+            settingsHomeError.hidden = false;
+          }
+        });
+      }
+    );
+  }
+
+  document
+    .getElementById("addModuleDirBtn")
+    .addEventListener("click", function () {
+      callApi("pick_directory").then(function (path) {
+        if (path === null) {
+          return; // dialog was cancelled
+        }
+        stagedModulePaths.push(path);
+        setModuleSettingsDirty(true);
+        renderModuleDirList();
+      });
+    });
+
+  moduleDirList.addEventListener("click", function (e) {
+    var btn = e.target.closest(".remove-module-dir-btn");
+    if (!btn) {
+      return;
+    }
+
+    stagedModulePaths.splice(Number(btn.dataset.index), 1);
+    setModuleSettingsDirty(true);
+    renderModuleDirList();
+  });
+
+  includeBundledCheckbox.addEventListener("change", function () {
+    setModuleSettingsDirty(true);
+  });
+
+  function applyModuleSettings() {
+    /* First step of "Apply settings and exit" below. Resolves true
+       (saved, or nothing staged to save) or false (save failed --
+       the caller stops the chain there, leaving this section's own
+       error showing instead of moving on to the next step). */
+    if (!moduleSettingsDirty) {
+      return Promise.resolve(true);
+    }
+
+    return callApi(
+      "save_module_settings",
+      stagedModulePaths,
+      includeBundledCheckbox.checked
+    ).then(function (result) {
+      if (result.ok) {
+        moduleSettingsError.hidden = true;
+        setModuleSettingsDirty(false);
+        return true;
+      }
+
+      moduleSettingsError.textContent = result.error;
+      moduleSettingsError.hidden = false;
+      return false;
+    });
+  }
+
+  practiceModeOptions.forEach(function (opt) {
+    opt.addEventListener("click", function () {
+      if (practiceModeToggle.dataset.active === opt.dataset.value) {
+        return; // already the active mode -- nothing changed
+      }
+
+      setPracticeModeActive(opt.dataset.value);
+      setPracticeModeSettingsDirty(true);
+      updateMasteryOverrideDisabledState();
+    });
+  });
+
+  function applyPracticeModeSettings() {
+    /* Runs first in "Apply settings and exit" below, since Practice
+       Mode's own effect on mastery should already be in place before
+       applyMasterySettings() reads/saves the (possibly now-moot)
+       override field right after it. Same true/false contract as
+       applyModuleSettings() above. */
+    if (!practiceModeSettingsDirty) {
+      return Promise.resolve(true);
+    }
+
+    return callApi(
+      "save_practice_mode",
+      practiceModeToggle.dataset.active === "practice"
+    ).then(function (result) {
+      if (result.ok) {
+        practiceModeSettingsError.hidden = true;
+        setPracticeModeSettingsDirty(false);
+        return true;
+      }
+
+      practiceModeSettingsError.textContent = result.error;
+      practiceModeSettingsError.hidden = false;
+      return false;
+    });
+  }
+
+  masteryOverrideInput.addEventListener("input", function () {
+    setMasterySettingsDirty(true);
+  });
+
+  requireFullPoolsCheckbox.addEventListener("change", function () {
+    setMasterySettingsDirty(true);
+  });
+
+  mcRandomizeCheckbox.addEventListener("change", function () {
+    setMcRandomizeSettingsDirty(true);
+  });
+
+  learnMoreOnWrongCheckbox.addEventListener("change", function () {
+    setLearnMoreSettingsDirty(true);
+  });
+
+  learnMoreOnRightCheckbox.addEventListener("change", function () {
+    setLearnMoreSettingsDirty(true);
+  });
+
+  function applyMasterySettings() {
+    /* Second step of "Apply settings and exit" below; same
+       true/false contract as applyModuleSettings() above. */
+    if (!masterySettingsDirty) {
+      return Promise.resolve(true);
+    }
+
+    /* An empty field means "not set" (None, cleared server-side);
+       anything else is parsed as a whole number here so a stray
+       decimal is caught before it ever reaches save_mastery_settings
+       -- mirroring the CLI's own int()/">= 1" validation in
+       cli._mastery_action, since this field isn't restricted to
+       whole numbers by the browser alone. */
+    var raw = masteryOverrideInput.value.trim();
+    var override = null;
+    if (raw !== "") {
+      if (!/^\d+$/.test(raw) || parseInt(raw, 10) < 1) {
+        masterySettingsError.textContent = "N must be a whole number >= 1.";
+        masterySettingsError.hidden = false;
+        return Promise.resolve(false);
+      }
+      override = parseInt(raw, 10);
+    }
+
+    return callApi(
+      "save_mastery_settings",
+      override,
+      requireFullPoolsCheckbox.checked
+    ).then(function (result) {
+      if (result.ok) {
+        masterySettingsError.hidden = true;
+        setMasterySettingsDirty(false);
+        return true;
+      }
+
+      masterySettingsError.textContent = result.error;
+      masterySettingsError.hidden = false;
+      return false;
+    });
+  }
+
+  function applyMcRandomizeSettings() {
+    /* New step of "Apply settings and exit" below, between
+       applyMasterySettings() and applyCodeSettings(); same
+       true/false contract as applyModuleSettings() above. */
+    if (!mcRandomizeSettingsDirty) {
+      return Promise.resolve(true);
+    }
+
+    return callApi(
+      "save_mc_randomize",
+      mcRandomizeCheckbox.checked
+    ).then(function (result) {
+      if (result.ok) {
+        mcRandomizeSettingsError.hidden = true;
+        setMcRandomizeSettingsDirty(false);
+        return true;
+      }
+
+      mcRandomizeSettingsError.textContent = result.error;
+      mcRandomizeSettingsError.hidden = false;
+      return false;
+    });
+  }
+
+  function applyLearnMoreSettings() {
+    /* New step of "Apply settings and exit" below, between
+       applyMcRandomizeSettings() and applyCodeSettings(); same
+       true/false contract as applyModuleSettings() above. */
+    if (!learnMoreSettingsDirty) {
+      return Promise.resolve(true);
+    }
+
+    return callApi(
+      "save_learn_more_settings",
+      learnMoreOnWrongCheckbox.checked,
+      learnMoreOnRightCheckbox.checked
+    ).then(function (result) {
+      if (result.ok) {
+        learnMoreSettingsError.hidden = true;
+        setLearnMoreSettingsDirty(false);
+        return true;
+      }
+
+      learnMoreSettingsError.textContent = result.error;
+      learnMoreSettingsError.hidden = false;
+      return false;
+    });
+  }
+
+  function unconfiguredCodeHandwrittenConcepts() {
+    /* Every concept get_code_handwritten_eligible_counts() reported
+       (with at least one eligible "code" question) that doesn't
+       already have a staged code_handwritten entry -- what "Apply to
+       all current unconfigured concepts…" actually applies to,
+       recomputed fresh each time it's needed rather than cached,
+       since the staged list can change while the Settings modal is
+       open. */
+    return Object.keys(codeHandwrittenEligibleCounts).filter(function (c) {
+      return (
+        !(c in stagedCodeHandwritten) && codeHandwrittenEligibleCounts[c] > 0
+      );
+    });
+  }
+
+  function updateCodeHandwrittenApplyAllUnconfiguredButtonState() {
+    /* Disabled once every current concept with an eligible code
+       question already has an entry -- nothing left for the button
+       to do, so it shouldn't invite a dead click. */
+    var remaining = unconfiguredCodeHandwrittenConcepts();
+    codeHandwrittenApplyAllUnconfiguredBtn.disabled = remaining.length === 0;
+    codeHandwrittenApplyAllUnconfiguredBtn.title = remaining.length
+      ? ""
+      : "Every current concept with an eligible code question " +
+        "already has a count configured.";
+  }
+
+  function renderCodeHandwrittenList() {
+    /* Render the staged (unsaved) code_handwritten entries -- one
+       goal-row per configured concept, showing its count alongside
+       how many eligible questions it actually has (from
+       codeHandwrittenEligibleCounts, fetched separately -- see
+       openSettingsModal), each removable. */
+    var concepts = Object.keys(stagedCodeHandwritten).sort();
+    if (!concepts.length) {
+      codeHandwrittenList.innerHTML =
+        '<p class="plan-empty">No count(s) of concepts requiring ' +
+        "handwritten code configured.</p>";
+    } else {
+      codeHandwrittenList.innerHTML = concepts
+        .map(function (concept) {
+          var count = stagedCodeHandwritten[concept];
+          var eligible = codeHandwrittenEligibleCounts[concept];
+          var eligibleNote =
+            eligible === undefined ? "" : " (of " + eligible + " eligible)";
+          return (
+            '<div class="goal-row"><span>' +
+            escapeHtml(concept) +
+            ": " +
+            escapeHtml(String(count)) +
+            escapeHtml(eligibleNote) +
+            '</span><button class="icon-btn remove-code-handwritten-btn" ' +
+            'data-concept="' +
+            escapeHtml(concept) +
+            '" title="Remove">✕</button></div>'
+          );
+        })
+        .join("");
+    }
+
+    updateCodeHandwrittenApplyAllUnconfiguredButtonState();
+  }
+
+  codeHandwrittenList.addEventListener("click", function (e) {
+    var btn = e.target.closest(".remove-code-handwritten-btn");
+    if (!btn) {
+      return;
+    }
+
+    delete stagedCodeHandwritten[btn.dataset.concept];
+    renderCodeHandwrittenList();
+    setCodeSettingsDirty(true);
+  });
+
+  function populateCodeHandwrittenConceptSelect() {
+    /* Every concept with at least one eligible "code" question,
+       sorted -- a concept with zero eligible candidates would only
+       ever show a "0 eligible" entry if added, so it's left out of
+       the picker entirely, same spirit as populateTypeMixConceptSelect
+       only listing concepts with at least one provider. */
+    var concepts = Object.keys(codeHandwrittenEligibleCounts)
+      .filter(function (c) {
+        return codeHandwrittenEligibleCounts[c] > 0;
+      })
+      .sort();
+    codeHandwrittenConceptSelect.innerHTML =
+      '<option value="">Choose a concept&hellip;</option>' +
+      concepts
+        .map(function (c) {
+          return (
+            '<option value="' +
+            escapeHtml(c) +
+            '">' +
+            escapeHtml(c) +
+            "</option>"
+          );
+        })
+        .join("");
+
+    updateCodeHandwrittenApplyAllUnconfiguredButtonState();
+  }
+
+  function closeCodeHandwrittenEditor() {
+    codeHandwrittenEditor.hidden = true;
+    codeHandwrittenCountInput.value = "";
+    codeHandwrittenEditorLabel.textContent = "";
+    codeHandwrittenConceptSelect.value = "";
+    codeHandwrittenEditorConcept = null;
+  }
+
+  codeHandwrittenAddBtn.addEventListener("click", function () {
+    var concept = codeHandwrittenConceptSelect.value;
+    if (!concept) {
+      return;
+    }
+
+    codeHandwrittenEditorConcept = concept;
+    codeHandwrittenEditorLabel.textContent = "Editing: " + concept;
+    codeHandwrittenCountInput.value =
+      concept in stagedCodeHandwritten ? stagedCodeHandwritten[concept] : "";
+    codeHandwrittenEditor.hidden = false;
+  });
+
+  codeHandwrittenApplyAllUnconfiguredBtn.addEventListener(
+    "click",
+    function () {
+      var unconfigured = unconfiguredCodeHandwrittenConcepts();
+      if (!unconfigured.length) {
+        codeSettingsError.textContent =
+          "Every current concept with an eligible code question " +
+          "already has a count configured.";
+        codeSettingsError.hidden = false;
+        return;
+      }
+
+      codeHandwrittenEditorConcept = "__all_unconfigured__";
+      codeHandwrittenEditorLabel.textContent =
+        "Editing: all " +
+        unconfigured.length +
+        " current unconfigured concept(s)";
+      codeHandwrittenCountInput.value = "";
+      codeSettingsError.hidden = true;
+      codeHandwrittenEditor.hidden = false;
+    }
+  );
+
+  codeHandwrittenCancelRowBtn.addEventListener("click", function () {
+    closeCodeHandwrittenEditor();
+  });
+
+  codeHandwrittenSaveRowBtn.addEventListener("click", function () {
+    if (!codeHandwrittenEditorConcept) {
+      return;
+    }
+
+    /* "all" (case-insensitive) or a non-negative integer, mirroring
+       the CLI's own _parse_code_handwritten_count. */
+    var raw = codeHandwrittenCountInput.value.trim();
+    var count;
+    if (raw.toLowerCase() === "all") {
+      count = "all";
+    } else if (/^\d+$/.test(raw)) {
+      count = parseInt(raw, 10);
+    } else {
+      codeSettingsError.textContent =
+        "Count must be a non-negative whole number or \"all\".";
+      codeSettingsError.hidden = false;
+      return;
+    }
+
+    codeSettingsError.hidden = true;
+
+    if (codeHandwrittenEditorConcept === "__all_unconfigured__") {
+      /* Recompute fresh rather than trusting whatever was
+         unconfigured when the editor opened, same as type_mix's own
+         "all-unconfigured" save does. */
+      unconfiguredCodeHandwrittenConcepts().forEach(function (concept) {
+        stagedCodeHandwritten[concept] = count;
+      });
+    } else {
+      stagedCodeHandwritten[codeHandwrittenEditorConcept] = count;
+    }
+
+    renderCodeHandwrittenList();
+    closeCodeHandwrittenEditor();
+    setCodeSettingsDirty(true);
+  });
+
+  function showCodeHandwrittenShortfallsIfAny(shortfalls) {
+    /* Shared by both branches of applyCodeSettings() below -- a
+       fresh save's response and a cached, still-standing shortfall
+       from a previous session. The save itself (or simply not
+       touching the section) still succeeded either way; there's
+       nothing to confirm/cancel about a shortfall, so showInfo (not
+       showConfirm) is the right dialog here. */
+    var concepts = Object.keys(shortfalls).sort();
+    if (!concepts.length) {
+      return;
+    }
+
+    var lines = concepts.map(function (concept) {
+      var s = shortfalls[concept];
+      return (
+        concept +
+        ": requested " +
+        s.requested +
+        ", only " +
+        s.available +
+        " available"
+      );
+    });
+    showInfo(
+      "Some concepts couldn't fully apply their configured " +
+        "count of questions requiring handwritten code " +
+        "(questions that teach more than one concept are " +
+        "excluded):\n\n" +
+        lines.join("\n") +
+        "\n\nPlease return to Settings and correct the count(s) " +
+        "as needed."
+    );
+  }
+
+  function applyCodeSettings() {
+    /* Third step of "Apply settings and exit" below; same true/false
+       contract as applyModuleSettings()/applyMasterySettings() above.
+       save_code_handwritten_settings replaces the whole setting with
+       stagedCodeHandwritten, so a concept removed from the staged
+       list is correctly cleared.
+
+       A shortfall is a standing problem, not a one-time save-time
+       notice -- if the section wasn't touched this session (nothing
+       to save), codeHandwrittenShortfalls still holds whatever the
+       Settings modal fetched on open, so a shortfall from an earlier
+       session keeps being reported on every Apply until the count or
+       the eligible questions actually change, rather than being
+       hidden the moment its first dialog is dismissed. */
+    if (!codeSettingsDirty) {
+      showCodeHandwrittenShortfallsIfAny(codeHandwrittenShortfalls);
+      return Promise.resolve(true);
+    }
+
+    return callApi(
+      "save_code_handwritten_settings",
+      stagedCodeHandwritten
+    ).then(function (result) {
+      if (!result.ok) {
+        codeSettingsError.textContent = result.error;
+        codeSettingsError.hidden = false;
+        return false;
+      }
+
+      codeSettingsError.hidden = true;
+      setCodeSettingsDirty(false);
+
+      codeHandwrittenShortfalls = result.shortfalls || {};
+      showCodeHandwrittenShortfallsIfAny(codeHandwrittenShortfalls);
+
+      return true;
+    });
+  }
+
+  function unconfiguredConcepts() {
+    /* Every concept get_concept_type_counts() reported that doesn't
+       already have a staged type_mix entry -- what "Apply to all
+       current unconfigured concepts…" actually applies to, recomputed
+       fresh each time it's needed rather than cached, since the
+       staged list can change while the Settings modal is open. */
+    return Object.keys(conceptTypeCounts).filter(function (c) {
+      return !(c in stagedTypeMix);
+    });
+  }
+
+  function updateApplyAllUnconfiguredButtonState() {
+    /* Disabled once every current concept already has an entry --
+       nothing left for the button to do, so it shouldn't invite a
+       dead click. */
+    var remaining = unconfiguredConcepts();
+    typeMixApplyAllUnconfiguredBtn.disabled = remaining.length === 0;
+    typeMixApplyAllUnconfiguredBtn.title = remaining.length
+      ? ""
+      : "Every current concept already has a type mix configured.";
+  }
+
+  function renderTypeMixList() {
+    /* Render the staged (unsaved) type_mix entries -- one goal-row
+       per configured concept, summarized as "concept: type=weight,
+       ...", each removable, mirroring renderModuleDirList()'s shape.
+       Nothing here distinguishes a bulk-applied entry from one added
+       one at a time -- once staged, they're the same kind of entry. */
+    var concepts = Object.keys(stagedTypeMix).sort();
+    if (!concepts.length) {
+      typeMixList.innerHTML =
+        '<p class="plan-empty">No type mix configured.</p>';
+    } else {
+      typeMixList.innerHTML = concepts
+        .map(function (concept) {
+          var weights = stagedTypeMix[concept];
+          var summary = Object.keys(weights)
+            .map(function (t) {
+              return t + "=" + weights[t];
+            })
+            .join(", ");
+          return (
+            '<div class="goal-row"><span>' +
+            escapeHtml(concept) +
+            ": " +
+            escapeHtml(summary) +
+            '</span><button class="icon-btn remove-type-mix-btn" ' +
+            'data-concept="' +
+            escapeHtml(concept) +
+            '" title="Remove">✕</button></div>'
+          );
+        })
+        .join("");
+    }
+
+    updateApplyAllUnconfiguredButtonState();
+  }
+
+  typeMixList.addEventListener("click", function (e) {
+    var btn = e.target.closest(".remove-type-mix-btn");
+    if (!btn) {
+      return;
+    }
+
+    delete stagedTypeMix[btn.dataset.concept];
+    renderTypeMixList();
+    setTypeMixSettingsDirty(true);
+  });
+
+  function populateTypeMixConceptSelect() {
+    /* Every concept with at least one provider, sorted -- the same
+       source get_concept_type_counts() reads (lib.concepts), so a
+       concept with zero questions never appears here to begin with. */
+    var concepts = Object.keys(conceptTypeCounts).sort();
+    typeMixConceptSelect.innerHTML =
+      '<option value="">Choose a concept&hellip;</option>' +
+      concepts
+        .map(function (c) {
+          return (
+            '<option value="' +
+            escapeHtml(c) +
+            '">' +
+            escapeHtml(c) +
+            "</option>"
+          );
+        })
+        .join("");
+
+    updateApplyAllUnconfiguredButtonState();
+  }
+
+  function closeTypeMixEditor() {
+    typeMixEditor.hidden = true;
+    typeMixEditorRows.innerHTML = "";
+    typeMixEditorLabel.textContent = "";
+    typeMixConceptSelect.value = "";
+    typeMixEditorMode = null;
+  }
+
+  function renderTypeMixWeightRow(type, label, current) {
+    /* One labeled weight input, shared by both editor flows below --
+       they differ only in how the label/current value are computed,
+       not in the input markup itself. */
+    return (
+      '<label class="settings-checkbox">' +
+      escapeHtml(label) +
+      ':<input type="number" min="0" step="any" ' +
+      'class="type-mix-weight-input" data-type="' +
+      escapeHtml(type) +
+      '" value="' +
+      escapeHtml(current === undefined ? "" : String(current)) +
+      '" placeholder="not used"></label>'
+    );
+  }
+
+  function openTypeMixEditor(concept) {
+    /* One labeled number input per type this concept actually has
+       providers of (from conceptTypeCounts), pre-filled with the
+       concept's already-staged weight for that type, if any --
+       re-adding an already-configured concept edits it in place. */
+    var counts = conceptTypeCounts[concept] || {};
+    var existing = stagedTypeMix[concept] || {};
+
+    typeMixEditorMode = { kind: "concept", concept: concept };
+    typeMixEditorLabel.textContent = "Editing: " + concept;
+    typeMixEditorRows.innerHTML = Object.keys(counts)
+      .sort()
+      .map(function (t) {
+        return renderTypeMixWeightRow(
+          t,
+          t + " (" + counts[t] + " available)",
+          existing[t]
+        );
+      })
+      .join("");
+
+    typeMixEditor.hidden = false;
+  }
+
+  function openTypeMixEditorForAllUnconfigured() {
+    /* One labeled weight input per type that appears in *any*
+       currently-unconfigured concept, labeled with an aggregate count
+       across just those concepts -- there's no single concept's
+       content to scope the rows to here, unlike openTypeMixEditor()
+       above. Saving applies the same weights to every one of them
+       (see typeMixSaveRowBtn's handler), recomputed fresh at save
+       time in case the staged list changed while this was open. */
+    var unconfigured = unconfiguredConcepts();
+    if (!unconfigured.length) {
+      typeMixSettingsError.textContent =
+        "Every current concept already has a type mix configured.";
+      typeMixSettingsError.hidden = false;
+      return;
+    }
+
+    var aggregate = {}; // type -> {count, concepts}
+    unconfigured.forEach(function (c) {
+      var counts = conceptTypeCounts[c] || {};
+      Object.keys(counts).forEach(function (t) {
+        if (!aggregate[t]) {
+          aggregate[t] = { count: 0, concepts: 0 };
+        }
+        aggregate[t].count += counts[t];
+        aggregate[t].concepts += 1;
+      });
+    });
+
+    typeMixEditorMode = { kind: "all-unconfigured" };
+    typeMixEditorLabel.textContent =
+      "Editing: all " +
+      unconfigured.length +
+      " current unconfigured concept(s)";
+    typeMixEditorRows.innerHTML = Object.keys(aggregate)
+      .sort()
+      .map(function (t) {
+        var info = aggregate[t];
+        return renderTypeMixWeightRow(
+          t,
+          t +
+            " (" +
+            info.count +
+            " available across " +
+            info.concepts +
+            " concept(s))",
+          undefined
+        );
+      })
+      .join("");
+
+    typeMixSettingsError.hidden = true;
+    typeMixEditor.hidden = false;
+  }
+
+  typeMixAddBtn.addEventListener("click", function () {
+    var concept = typeMixConceptSelect.value;
+    if (!concept) {
+      return;
+    }
+
+    openTypeMixEditor(concept);
+  });
+
+  typeMixApplyAllUnconfiguredBtn.addEventListener("click", function () {
+    openTypeMixEditorForAllUnconfigured();
+  });
+
+  typeMixCancelRowBtn.addEventListener("click", function () {
+    closeTypeMixEditor();
+  });
+
+  typeMixSaveRowBtn.addEventListener("click", function () {
+    if (!typeMixEditorMode) {
+      return;
+    }
+
+    /* An empty field means "not used for this type," matching
+       masteryOverrideInput's own blank-means-unset convention --
+       only fields with an actual positive number become part of the
+       staged weights. */
+    var weights = {};
+    var inputs = typeMixEditorRows.querySelectorAll(
+      ".type-mix-weight-input"
+    );
+    for (var i = 0; i < inputs.length; i++) {
+      var raw = inputs[i].value.trim();
+      if (raw === "") {
+        continue;
+      }
+
+      var weight = parseFloat(raw);
+      if (!(weight > 0)) {
+        typeMixSettingsError.textContent =
+          "Each weight must be a positive number.";
+        typeMixSettingsError.hidden = false;
+        return;
+      }
+
+      weights[inputs[i].dataset.type] = weight;
+    }
+
+    if (!Object.keys(weights).length) {
+      typeMixSettingsError.textContent =
+        "Enter at least one type's weight.";
+      typeMixSettingsError.hidden = false;
+      return;
+    }
+
+    typeMixSettingsError.hidden = true;
+
+    if (typeMixEditorMode.kind === "concept") {
+      stagedTypeMix[typeMixEditorMode.concept] = weights;
+    } else {
+      /* "all-unconfigured" -- recompute fresh rather than trusting
+         whatever was unconfigured when the editor opened, and clone
+         the weights object per concept so editing one concept later
+         doesn't alias another's through a shared reference. */
+      unconfiguredConcepts().forEach(function (concept) {
+        var clone = {};
+        Object.keys(weights).forEach(function (t) {
+          clone[t] = weights[t];
+        });
+        stagedTypeMix[concept] = clone;
+      });
+    }
+
+    renderTypeMixList();
+    closeTypeMixEditor();
+    setTypeMixSettingsDirty(true);
+  });
+
+  function applyTypeMixSettings() {
+    /* Fourth step of "Apply settings and exit" below; same
+       true/false contract as applyCodeSettings() above.
+       save_type_mix_settings replaces the whole setting with
+       stagedTypeMix, so a concept removed from the staged list is
+       correctly cleared, not left behind. */
+    if (!typeMixSettingsDirty) {
+      return Promise.resolve(true);
+    }
+
+    return callApi("save_type_mix_settings", stagedTypeMix).then(function (
+      result
+    ) {
+      if (result.ok) {
+        typeMixSettingsError.hidden = true;
+        setTypeMixSettingsDirty(false);
+        return true;
+      }
+
+      typeMixSettingsError.textContent = result.error;
+      typeMixSettingsError.hidden = false;
+      return false;
+    });
+  }
+
+  document
+    .getElementById("settingsApplyBtn")
+    .addEventListener("click", function () {
+      /* Sequential, not parallel -- each step only makes sense
+         against the still-current home, and a later step should
+         never run if an earlier one failed, since its own error is
+         still showing and needs fixing first. The home switch (if
+         any) always runs last, since it's the most impactful step
+         and everything else should already be safely saved to the
+         *current* home before leaving it. */
+      applyModuleSettings().then(function (moduleOk) {
+        if (!moduleOk) {
+          return;
+        }
+
+        applyPracticeModeSettings().then(function (practiceModeOk) {
+          if (!practiceModeOk) {
+            return;
+          }
+
+          applyMasterySettings().then(function (masteryOk) {
+            if (!masteryOk) {
+              return;
+            }
+
+            applyMcRandomizeSettings().then(function (mcRandomizeOk) {
+              if (!mcRandomizeOk) {
+                return;
+              }
+
+              applyLearnMoreSettings().then(function (learnMoreOk) {
+                if (!learnMoreOk) {
+                  return;
+                }
+
+                applyCodeSettings().then(function (codeOk) {
+                  if (!codeOk) {
+                    return;
+                  }
+
+                  applyTypeMixSettings().then(function (typeMixOk) {
+                    if (!typeMixOk) {
+                      return;
+                    }
+
+                    applyHomeSwitch();
+                  });
+                });
+              });
+            });
+          });
+        });
+      });
+    });
+
+  // ---- exit ----
+
+  document.getElementById("exitBtn").addEventListener("click", function () {
+    /* No confirm here in JS -- window.events.closing (registered in
+       __main__.py) asks the same question for this and for the
+       native window-close button alike, using the dirty state this
+       page already keeps synced via syncDirtyState(). Both paths end
+       up at exactly the same check. */
+    callApi("exit_app").catch(function () {}); // already shown via callApi's banner
+  });
+
+  // ---- lock gate (password-locked clones) ----
+
+  var appRoot = document.querySelector(".app");
+  var lockGate = document.getElementById("lockGate");
+  var lockPassword = document.getElementById("lockPassword");
+  var lockError = document.getElementById("lockError");
+
+  function applyCloneRestrictions(isClone, certificateEnabled) {
+    /* Cosmetic only -- the real boundary is already server-side in
+       Api's guards; this just keeps a locked clone's UI from
+       offering actions that are refused anyway. Covers every one of
+       Api's guarded methods: goal add/remove and pool edits live
+       inside the plan modal, so hiding its one entry point
+       (changePlan) covers all of them without hiding each
+       individually; new/save-plan live in the same modal and are
+       covered the same way; module settings, mastery/pool settings,
+       the data-directory switch, and the "Mint" rail button (its own
+       entry point, like Settings) are each hidden directly. */
+    document.getElementById("changePlan").hidden = isClone;
+    document.getElementById("mintBtn").hidden = isClone;
+
+    var moduleSearchSection = document.getElementById("moduleSearchSection");
+    if (moduleSearchSection) {
+      moduleSearchSection.hidden = isClone;
+    }
+
+    var practiceModeSection = document.getElementById("practiceModeSection");
+    if (practiceModeSection) {
+      practiceModeSection.hidden = isClone;
+    }
+
+    var masterySettingsSection = document.getElementById(
+      "masterySettingsSection"
+    );
+    if (masterySettingsSection) {
+      masterySettingsSection.hidden = isClone;
+    }
+
+    var mcRandomizeSettingsSection = document.getElementById(
+      "mcRandomizeSettingsSection"
+    );
+    if (mcRandomizeSettingsSection) {
+      mcRandomizeSettingsSection.hidden = isClone;
+    }
+
+    var learnMoreSettingsSection = document.getElementById(
+      "learnMoreSettingsSection"
+    );
+    if (learnMoreSettingsSection) {
+      learnMoreSettingsSection.hidden = isClone;
+    }
+
+    var codeSettingsSection = document.getElementById("codeSettingsSection");
+    if (codeSettingsSection) {
+      codeSettingsSection.hidden = isClone;
+    }
+
+    var typeMixSettingsSection = document.getElementById(
+      "typeMixSettingsSection"
+    );
+    if (typeMixSettingsSection) {
+      typeMixSettingsSection.hidden = isClone;
+    }
+
+    var dataDirectoryActions = document.getElementById(
+      "dataDirectoryActions"
+    );
+    if (dataDirectoryActions) {
+      dataDirectoryActions.hidden = isClone;
+    }
+
+    var settingsLockedNote = document.getElementById("settingsLockedNote");
+    if (settingsLockedNote) {
+      settingsLockedNote.hidden = !isClone;
+    }
+
+    // Not a restriction -- the one rail item a clone *reveals* rather
+    // than hides, since generating a certificate only makes sense
+    // for a clone at all. Also hidden when certificateEnabled is
+    // false (a --no-password clone, whose shared signing key can't
+    // prove anything about one specific student), same as isClone
+    // being false -- certificateEnabled is meaningless on its own
+    // for an ordinary home, where isClone already forces this
+    // hidden regardless of what's passed for it.
+    document.getElementById("certificateBtn").hidden =
+      !isClone || !certificateEnabled;
+  }
+
+  document.getElementById("lockForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    lockError.hidden = true;
+
+    window.pywebview.api
+      .unlock(lockPassword.value)
+      .then(function (result) {
+        if (!result.ok) {
+          lockError.textContent = result.error || "Incorrect password.";
+          lockError.hidden = false;
+          return;
+        }
+        lockGate.hidden = true;
+        appRoot.hidden = false;
+        init();
+      })
+      .catch(function (err) {
+        lockError.textContent = describeError(err);
+        lockError.hidden = false;
+      });
+  });
+
+  // ---- startup ----
+
+  function init() {
+    /* window.pywebview isn't ready at page load -- it's injected in
+       a background thread after the page's own load event -- so
+       nothing calls the API before this fires. First check whether
+       this is a locked clone still awaiting its password: if so,
+       show the lock gate instead of loading a question, which would
+       fail -- there's no Store/Library to load one from yet.
+       Question first, then plan, so the plan's initial render
+       already knows the current question to highlight. */
+    window.pywebview.api.get_lock_state().then(function (state) {
+      applyCloneRestrictions(state.is_clone, state.certificate_enabled);
+
+      if (state.is_clone && !state.authenticated) {
+        if (state.no_password) {
+          /* A --no-password clone: never show the lock screen at
+             all -- just unlock with the same fixed empty password
+             the bundle was minted with (mint.py's own
+             mint_clones()), then fall through to the normal
+             loadQuestion()/refreshPlan() startup below exactly as
+             if this had been an ordinary home all along. */
+          window.pywebview.api.unlock("").then(function (result) {
+            if (!result.ok) {
+              showError(
+                "Failed to open this clone: " +
+                  (result.error || "unknown error")
+              );
+              return;
+            }
+            loadQuestion()
+              .then(refreshPlan)
+              .catch(function () {});
+          });
+          return;
+        }
+
+        appRoot.hidden = true;
+        lockGate.hidden = false;
+        lockPassword.focus();
+        return;
+      }
+
+      loadQuestion()
+        .then(refreshPlan)
+        .catch(function () {}); // already shown via callApi's banner
+    });
+  }
+
+  window.addEventListener("pywebviewready", init);
+})();

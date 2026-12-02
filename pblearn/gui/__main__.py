@@ -1,0 +1,160 @@
+"""``python3 -m pblearn.gui``: a minimal desktop GUI vertical slice.
+
+Shows one real question at a time, grades real answers against the
+same Library/Store the CLI uses, and lists the current plan's
+questions read-only. The mockup's interactive concept-tree Plan pane
+and its unsubmitted-draft confirm dialog are deliberately not ported
+yet -- see wiki/decisions/gui-practice-screen-layout.md for that
+mockup and this slice's scope.
+"""
+
+import argparse
+import functools
+import http.server
+import os
+import pathlib
+import sys
+import threading
+
+import webview
+
+from .. import clone
+from ..library import LibraryError
+from ..rc import RCError
+from ..store import default_home
+from .bridge import Api, _open_home
+
+STATIC_DIR = pathlib.Path(__file__).parent / "static"
+
+
+def _start_local_server():
+    """Serve ``static/`` over 127.0.0.1 on an ephemeral port, in a
+    daemon thread; return ``(server, port)``.
+
+    A real HTTP origin (not ``file://``) is needed so the frontend's
+    KaTeX webfonts load without being blocked by CORS -- the same
+    reason ``gui_experiments/pywebview_demo.py`` does this.
+    """
+    handler = functools.partial(
+        http.server.SimpleHTTPRequestHandler, directory=str(STATIC_DIR)
+    )
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    return server, server.server_address[1]
+
+
+def _redirect_stderr_to_log(home):
+    """Redirect the process's stderr to ``<home>/gui.log``, truncated
+    fresh each launch, so there's somewhere for it to go once the GUI
+    is packaged as a distributable binary with no terminal at all.
+
+    Redirects the real OS file descriptor (:func:`os.dup2` onto fd 2),
+    not just Python's own ``sys.stderr`` object: most of what this is
+    for -- pywebview's GTK-import fallback traceback, libGL/Mesa
+    driver errors, Qt platform warnings, and its own
+    ``window.native``-introspection noise (see
+    wiki/architecture/gui.md's "Environment gotcha" section) -- comes
+    from native libraries writing straight to fd 2, which reassigning
+    ``sys.stderr`` alone would not catch. Never restored: the rest of
+    the process's life is exactly what this noise needs to stay out
+    of a terminal for.
+    """
+    path = os.path.join(home, "gui.log")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    os.dup2(fd, sys.stderr.fileno())
+    os.close(fd)
+
+
+def _confirm_exit(api):
+    """``window.events.closing`` handler: ask before closing if there's
+    an unsubmitted answer or unsaved Settings-modal changes that would
+    be lost.
+
+    Fires for both the native close button and the rail's own Exit
+    button (:meth:`~pblearn.gui.bridge.Api.exit_app`, which just calls
+    ``window.destroy()`` -- that still raises this same event), so
+    both ask exactly the same question through exactly the same path.
+    Reads ``api.dirty_answer``/``api.dirty_module_settings`` rather
+    than asking the frontend directly -- this handler runs
+    synchronously on the GUI thread, and ``evaluate_js`` from there
+    would risk deadlocking against that same thread. Returning
+    ``False`` cancels the close.
+    """
+    if not (api.dirty_answer or api.dirty_module_settings):
+        return True
+
+    return api.window.create_confirmation_dialog(
+        "Exit pblearn?",
+        "You have an unsubmitted answer or unsaved settings that "
+        "will be lost if you exit. Exit anyway?",
+    )
+
+
+def main(argv=None):
+    """Parse ``--home``, load the real Store/Library, and run the
+    window.
+
+    Mirrors ``cli.main()``'s own setup block and error handling, so a
+    bad ``.pblearnrc`` or module path reports the same way it would
+    from the CLI.
+
+    For a password-locked clone, the real ``Store``/``Library`` are
+    *not* built here at all -- there's no password yet to decrypt
+    anything with. ``Api`` is constructed with ``lib=None,
+    store=None, home=a.home`` instead, and the frontend shows a
+    password gate (see ``app.js``'s ``init()``); the real
+    ``Store``/``Library`` only get built once :meth:`Api.unlock`
+    verifies the password. Either way, devtools never open for a
+    locked clone, regardless of ``--debug``.
+    """
+    ap = argparse.ArgumentParser(description="pblearn desktop GUI")
+    ap.add_argument("--home", default=default_home())
+    ap.add_argument(
+        "--debug",
+        action="store_true",
+        help="open the webview's devtools (right-click -> Inspect)",
+    )
+    a = ap.parse_args(argv)
+    locked = clone.is_locked_clone(a.home)
+
+    if locked:
+        api = Api(None, None, home=a.home)
+    else:
+        try:
+            store, lib = _open_home(a.home)
+        except (LibraryError, RCError) as e:
+            print("error: %s" % e)
+            return 1
+
+        api = Api(lib, store)
+
+    _redirect_stderr_to_log(a.home)
+
+    server, port = _start_local_server()
+
+    # Not available automatically inside a js_api method (see
+    # Api.upload_code_handwritten), so it's captured here instead.
+    api.window = webview.create_window(
+        "pblearn",
+        url="http://127.0.0.1:%d/index.html" % port,
+        js_api=api,
+        # 1150, not 1000: at 1000 the Plan pane's header row (Expand/
+        # Collapse all, End at top, Change plan..., close) sits right
+        # at the edge of wrapping onto a second line -- see
+        # wiki/decisions/plan-pane-concept-focus.md's window-size
+        # follow-on. 1150 leaves real headroom, measured directly
+        # rather than guessed.
+        width=1150,
+        height=640,
+    )
+    api.window.events.closing += functools.partial(_confirm_exit, api)
+    webview.start(debug=a.debug and not locked)
+    server.shutdown()
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

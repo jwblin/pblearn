@@ -1,0 +1,99 @@
+"""OCR, and the handwritten-similarity gate, for code_handwritten
+submissions.
+
+Isolated from bridge.py (the GUI) and session.py (the CLI) so this
+logic stays testable -- and shared between both front ends, so "close
+enough" means the same thing everywhere -- without either needing
+Tesseract (or even ``pytesseract``/``Pillow``) installed just to run
+those tests.
+"""
+
+import difflib
+import os
+
+SUPPORTED_EXTENSIONS = (".jpg", ".jpeg", ".png")
+
+# How similar an edited code_handwritten submission must stay to the
+# original OCR'd handwritten text before it's graded at all.
+SIMILARITY_THRESHOLD = 0.8
+
+
+class OcrError(Exception):
+    """Raised when an uploaded file can't be turned into text: an
+    unsupported file type, missing OCR dependencies, or an unreadable
+    image.
+    """
+
+    pass
+
+
+def ocr_image(path):
+    """Extract text from a handwritten code photo via Tesseract OCR.
+
+    Raises OcrError (surfaced to the frontend as a rejected API call)
+    if ``path`` isn't a ``.jpg``/``.jpeg``/``.png``, if
+    ``pytesseract``/``Pillow`` aren't installed, if the Tesseract
+    binary itself isn't available, or if the file can't actually be
+    opened as an image.
+    """
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in SUPPORTED_EXTENSIONS:
+        raise OcrError("That file has to be a JPEG or PNG image, not %r." % ext)
+
+    try:
+        import pytesseract
+        from PIL import Image, UnidentifiedImageError
+    except ImportError as e:
+        raise OcrError(
+            "OCR requires the 'pytesseract' and 'Pillow' packages "
+            "(pip install pytesseract pillow). %s" % e
+        )
+
+    try:
+        image = Image.open(path)
+    except (UnidentifiedImageError, OSError):
+        raise OcrError(
+            "That file has to be a JPEG or PNG image that can "
+            "actually be opened as an image."
+        )
+
+    try:
+        return pytesseract.image_to_string(image)
+    except pytesseract.TesseractNotFoundError as e:
+        raise OcrError(
+            "OCR requires the Tesseract binary to be installed "
+            "(e.g. apt install tesseract-ocr). %s" % e
+        )
+
+
+def _normalize_for_similarity(text):
+    """Collapse whitespace so indentation/spacing differences (common
+    OCR artifacts) don't affect the handwritten-similarity comparison
+    -- only the code's actual content should count.
+    """
+    return " ".join(text.split())
+
+
+def check_similarity(original, response):
+    """Return a rejection message if ``response`` has drifted too far
+    from the handwritten ``original``; None if it's close enough to
+    grade normally.
+
+    Guards against handwriting a token amount and writing the real
+    solution afterward, in the editor (GUI) or work file (CLI).
+    """
+    ratio = difflib.SequenceMatcher(
+        None,
+        _normalize_for_similarity(original),
+        _normalize_for_similarity(response),
+    ).ratio()
+
+    if ratio < SIMILARITY_THRESHOLD:
+        return (
+            "Your edited code is only %d%% similar to your "
+            "handwritten upload (need at least %d%%). Make sure "
+            "your final code stays close to what you handwrote, "
+            "or re-upload." % (ratio * 100, SIMILARITY_THRESHOLD * 100)
+        )
+
+    return None

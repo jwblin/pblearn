@@ -1,0 +1,852 @@
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --border: #e1e4ea;
+  --text: #1c2130;
+  --muted: #6b7280;
+  --faint: #9aa1ae;
+  --accent: #3a56db;
+  --accent-soft: #ecf0fe;
+  --success: #1a9f6c;
+  --success-soft: #e6f7f0;
+  --star: #d6a400;
+  --error: #c0392b;
+  --error-soft: #fbeae8;
+  --rail-bg: #1c2130;
+  --rail-fg: #aeb4c4;
+  --rail-fg-active: #ffffff;
+}
+
+* { box-sizing: border-box; }
+
+/* Several elements below also set their own `display` (flex, etc.)
+   in a class rule, which -- at equal specificity -- otherwise beats
+   the browser's default `[hidden] { display: none }`, since author
+   styles always win over the user-agent stylesheet regardless of
+   selector order. Without this, toggling .hidden from JS has no
+   visual effect on any of them. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+.mono { font-family: ui-monospace, monospace; }
+
+.app {
+  display: flex;
+  height: 100vh;
+}
+
+/* ---- icon rail ---- */
+.rail {
+  width: 56px;
+  flex-shrink: 0;
+  background: var(--rail-bg);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0;
+  transition: width 0.18s ease;
+  overflow: hidden;
+}
+.rail.expanded { width: 200px; }
+
+.rail-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 14px 10px;
+}
+.rail-toggle button {
+  background: none;
+  border: none;
+  color: var(--rail-fg);
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px;
+  border-radius: 6px;
+}
+.rail-toggle button:hover {
+  color: var(--rail-fg-active);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px;
+}
+.rail-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 8px;
+  border-radius: 8px;
+  color: var(--rail-fg);
+  white-space: nowrap;
+}
+.rail-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rail-icon svg { width: 18px; height: 18px; }
+.rail-label { opacity: 0; transition: opacity 0.12s ease; font-size: 13px; }
+.rail.expanded .rail-label { opacity: 1; }
+button.rail-item {
+  background: none;
+  border: none;
+  font: inherit;
+  width: 100%;
+  cursor: pointer;
+}
+button.rail-item:hover {
+  color: var(--rail-fg-active);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ---- main grid ---- */
+.main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas:
+    "question answer"
+    "plan     feedback";
+  gap: 1px;
+  background: var(--border);
+  overflow: hidden;
+}
+.main.plan-collapsed {
+  grid-template-areas:
+    "question answer"
+    "question feedback";
+}
+.main.plan-collapsed .pane-plan { display: none; }
+
+.pane {
+  background: var(--panel);
+  padding: 20px 24px;
+  overflow-y: auto;
+  min-width: 0;
+}
+.pane-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+
+/* question */
+.pane-question { grid-area: question; }
+.q-title { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+.q-prompt {
+  line-height: 1.6;
+  color: var(--text);
+  max-width: 56ch;
+}
+.empty-state { color: var(--muted); line-height: 1.6; max-width: 56ch; }
+.q-prompt code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+.q-prompt pre {
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin: 8px 0;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.plan-reopen {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  margin-top: 22px;
+  padding: 8px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  width: fit-content;
+}
+.plan-reopen:hover { border-color: var(--accent); color: var(--accent); }
+.main.plan-collapsed .plan-reopen { display: inline-flex; }
+
+/* answer */
+.pane-answer { grid-area: answer; display: flex; flex-direction: column; }
+.code-input {
+  flex: 1;
+  margin-top: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 14px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+  resize: none;
+  min-height: 120px;
+}
+.code-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.code-input:disabled { color: var(--faint); font-style: italic; }
+
+.mc-choices { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.mc-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  cursor: pointer;
+  background: var(--panel);
+}
+.mc-option:hover { border-color: var(--accent); }
+.mc-option.selected { border-color: var(--accent); background: var(--accent-soft); }
+.mc-option input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+.short-input {
+  margin-top: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--text);
+  max-width: 360px;
+}
+.short-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+/* shared pane header */
+.pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.pane-header .pane-label { margin: 0; }
+.language-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  padding: 2px 10px;
+  margin-right: auto;
+}
+.pane-header-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+/* Plan pane's header-actions is two deliberate rows, not one wrapping
+   row -- row 2 (search) is left-justified so it lines up under row
+   1's own first (leftmost) button regardless of pane width, since
+   both rows share the same stretched-to-fit box width (the flex
+   column's default align-items: stretch). .pane-header itself is
+   pinned to align-items: flex-start here (overriding the shared
+   rule's "center") so the short "Plan" label stays at the top
+   instead of drifting to vertically center against the now
+   two-row-tall actions box. */
+.pane-plan .pane-header { align-items: flex-start; }
+.pane-plan .pane-header-actions { flex-direction: column; flex-wrap: nowrap; }
+.pane-header-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-start; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  padding: 8px 14px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn:hover { border-color: var(--accent); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.tree-direction-select {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.tree-direction-select:hover, .tree-direction-select:focus {
+  border-color: var(--accent);
+}
+.plan-concept-focus-input {
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  width: 150px;
+}
+.plan-concept-focus-input:hover, .plan-concept-focus-input:focus {
+  border-color: var(--accent);
+}
+.btn-primary { background: var(--accent); border-color: var(--accent); color: white; }
+.btn-primary:hover:not(:disabled) { opacity: 0.92; }
+.icon-btn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* plan: a concept tree, drill-down with depth-gated question
+   selection -- see wiki/architecture/gui.md's "concept-tree Plan
+   pane" section */
+.pane-plan { grid-area: plan; display: flex; flex-direction: column; }
+.plan-list { font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.plan-empty { color: var(--faint); }
+
+.tree-node { margin-bottom: 1px; }
+.tree-children { padding-left: 18px; display: none; }
+.tree-node.expanded > .tree-children { display: block; }
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+.tree-concept-row { cursor: pointer; }
+.tree-concept-row:hover { background: var(--accent-soft); }
+.tree-node-focus-flash { animation: tree-focus-flash 1.5s ease-out; }
+@keyframes tree-focus-flash {
+  0%, 40% { background: var(--accent-soft); }
+  100% { background: transparent; }
+}
+.tree-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  width: 14px;
+  flex-shrink: 0;
+  color: var(--muted);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.tree-node.expanded > .tree-concept-row .tree-toggle { transform: rotate(90deg); }
+.tree-mark {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid var(--faint);
+  flex-shrink: 0;
+}
+.tree-title { flex: 1; min-width: 0; }
+.tree-count { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+.tree-star {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.tree-star polygon {
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.5;
+}
+.tree-question-row { cursor: pointer; margin-left: 20px; }
+.tree-question-row:hover { background: var(--accent-soft); }
+.tree-question-row.done .tree-star polygon {
+  fill: var(--star);
+  stroke: var(--star);
+}
+.tree-question-row.pending .tree-star polygon {
+  stroke: var(--accent);
+  stroke-dasharray: 2.5 2;
+}
+.tree-question-row.current { background: var(--accent-soft); }
+.tree-question-row.current .tree-title { color: var(--accent); font-weight: 500; }
+.tree-question-row.locked { opacity: 0.45; cursor: default; pointer-events: none; }
+.tree-dup { color: var(--faint); font-size: 12px; font-style: italic; }
+.tree-count-edit {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tree-count-edit:hover { color: var(--accent); text-decoration: underline; }
+.pool-edit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 2px 38px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  font-size: 12px;
+}
+.pool-edit-n {
+  width: 48px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+}
+.pool-edit label { display: flex; align-items: center; gap: 4px; }
+.pool-edit-max { font-size: 11px; color: var(--muted); }
+.pool-edit .pool-edit-error { flex-basis: 100%; margin: 2px 0 0; }
+
+/* feedback */
+.pane-feedback { grid-area: feedback; }
+.feedback-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--success-soft);
+  border: 1px solid var(--success);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+.feedback-result.incorrect { background: var(--error-soft); border-color: var(--error); }
+.feedback-icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--success);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+.feedback-result.incorrect .feedback-icon { background: var(--error); }
+.feedback-verdict { margin: 0 0 3px; font-weight: 600; }
+.feedback-detail { margin: 0; color: var(--muted); font-size: 13px; white-space: pre-wrap; }
+.feedback-solution { margin: 8px 0 0; }
+.feedback-solution-label {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.feedback-solution pre {
+  font-family: ui-monospace, monospace;
+  font-size: 0.92em;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre;
+}
+.feedback-learn-more { margin: 8px 0 0; font-size: 13px; }
+.feedback-next { width: 100%; justify-content: center; }
+
+.error-banner {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--error);
+  color: white;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  max-width: 80vw;
+}
+.error-banner span {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.error-banner button {
+  background: none;
+  border: none;
+  color: white;
+  cursor: pointer;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.status-banner {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: var(--success);
+  color: white;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  max-width: 80vw;
+}
+.status-banner span { white-space: pre-wrap; word-break: break-word; }
+.status-banner button {
+  background: none;
+  border: none;
+  color: white;
+  cursor: pointer;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+/* plan/goal management modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 12, 18, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+.modal-overlay[hidden] { display: none; }
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px 22px;
+  max-width: 340px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.modal p { margin: 0 0 16px; line-height: 1.5; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.info-message { white-space: pre-wrap; }
+
+.modal-wide { max-width: 480px; width: 90vw; max-height: 80vh; overflow-y: auto; }
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.modal-header h3 { margin: 0; font-size: 16px; }
+.modal-section { margin-bottom: 20px; }
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.modal-section h4 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.modal-error { color: var(--error); font-size: 12px; margin: 6px 0 0; }
+.modal-note {
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--accent-soft);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin: 0 0 14px;
+}
+.verify-cert-add-row { align-items: center; flex-wrap: wrap; }
+.verify-or { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.verify-envelope {
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  padding: 10px 12px;
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  color: var(--text);
+  resize: vertical;
+}
+.verify-envelope:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+/* Before a result exists: the gap above the modal-footer's own
+   divider should match that divider's own padding-top down to
+   "Done" (16px) -- the result section contributes nothing while
+   hidden, so this row's margin-bottom is the only thing between the
+   button and that line. After a result exists: the gap above *this*
+   divider should instead match the ordinary space between two
+   .modal-section elements (20px, from .modal-section's own
+   margin-bottom) -- adjacent margins collapse to whichever is
+   larger, so the 20px below needs to win over this 16px for that
+   case specifically. */
+.modal-action-row { margin-bottom: 16px; }
+.modal-result-section {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.verify-result {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 12px;
+  font-family: ui-monospace, monospace;
+  color: var(--text);
+  white-space: pre-wrap;
+  max-height: 320px;
+  overflow-y: auto;
+  user-select: text;
+}
+/* 80ch, measured in the same monospace font the license text itself
+   uses, so "80 characters wide" means 80 of *those* characters --
+   font-family has to live here too, not just on .about-license,
+   since `ch` is relative to whatever font the width is declared on.
+   The child selectors below opt the non-license text back into the
+   normal UI font so only the license block actually looks monospace. */
+.modal-about {
+  width: 80ch;
+  max-width: 90vw;
+  max-height: 80vh;
+  overflow-y: auto;
+  font-family: ui-monospace, monospace;
+}
+.modal-about .modal-header h3,
+.modal-about .modal-section h4,
+.modal-about .about-name,
+.modal-about .about-version,
+.modal-about #aboutCredits {
+  font-family: -apple-system, "Segoe UI", sans-serif;
+}
+.about-name { margin: 0 0 4px; font-size: 20px; font-weight: 700; }
+.about-version { margin: 0; color: var(--muted); font-size: 13px; }
+.about-license {
+  white-space: pre-wrap;
+  font-family: ui-monospace, monospace;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 0;
+}
+
+.goal-list, .saved-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.goal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  overflow: hidden;
+}
+.dir-path {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  margin-right: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--faint) transparent;
+}
+.dir-path::-webkit-scrollbar { height: 6px; }
+.dir-path::-webkit-scrollbar-track { background: transparent; }
+.dir-path::-webkit-scrollbar-thumb {
+  background: var(--faint);
+  border-radius: 3px;
+}
+.goal-add-row { display: flex; gap: 8px; }
+.type-mix-apply-all-row { margin-top: 12px; }
+.modal-note.mint-no-password-note { margin-top: 12px; }
+.modal-note.mc-randomize-note { margin-top: 12px; }
+/* Gap above the editor block (so it doesn't sit flush against the
+   "Apply to all current unconfigured concepts…" button above it),
+   and above its own Save/Cancel row (so it doesn't sit flush
+   against the count input above that). */
+#codeHandwrittenEditor { margin-top: 12px; }
+#codeHandwrittenEditor .goal-add-row { margin-top: 10px; }
+.goal-add-row input, .goal-add-row select {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.goal-add-row input:focus, .goal-add-row select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.saved-plan-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  gap: 10px;
+}
+.saved-plan-row.active { border-color: var(--accent); background: var(--accent-soft); }
+.saved-plan-name { font-weight: 500; font-size: 13px; }
+.saved-plan-name .active-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-left: 6px;
+  text-transform: uppercase;
+}
+.saved-plan-goals { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.saved-plan-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+.settings-current-home {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 8px;
+  word-break: break-all;
+}
+.settings-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 10px;
+}
+.settings-disabled { opacity: 0.5; }
+
+/* Mode toggle: a segmented slider rather than a checkbox, so both
+   states are named and neither looks like the "on" one. .center-row
+   centers it in its section instead of stretching it full width;
+   .compact's tighter padding plus equalizeButtonWidths() (app.js)
+   forcing both buttons to the same width -- the wider label's own
+   natural width -- are what let the track hug its content while
+   still giving each mode equal visual weight, rather than a 50/50
+   split of the full section width. */
+.center-row {
+  display: flex;
+  justify-content: center;
+}
+.segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px;
+  margin: 6px 0 12px;
+}
+.segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  background: var(--accent);
+  border-radius: 999px;
+  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 0;
+}
+.segmented[data-active="practice"] .segmented-thumb {
+  transform: translateX(100%);
+}
+.segmented-option {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  padding: 7px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 999px;
+  font-family: inherit;
+  transition: color 0.22s;
+  white-space: nowrap;
+}
+.segmented[data-active="proficiency"] .segmented-option[data-value="proficiency"],
+.segmented[data-active="practice"] .segmented-option[data-value="practice"] {
+  color: #ffffff;
+}
+.segmented-option:focus {
+  /* The pywebview window's own WebKit build paints a native (not
+     CSS-driven) focus ring on a clicked <button> here -- suppress it
+     unconditionally, then restore a deliberate one below only for
+     :focus-visible (keyboard nav), which the demo's own browser
+     engine never showed on a plain click in the first place. */
+  outline: none;
+}
+.segmented-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.segmented-option:hover { color: var(--text); }
+.segmented[data-active="proficiency"] .segmented-option[data-value="proficiency"]:hover,
+.segmented[data-active="practice"] .segmented-option[data-value="practice"]:hover {
+  color: #ffffff;
+}
+.segmented.compact .segmented-option { padding: 5px 9px; }
+@media (max-width: 700px) {
+  .main, .main.plan-collapsed {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(4, auto);
+    grid-template-areas: "question" "answer" "plan" "feedback";
+  }
+  .main.plan-collapsed .pane-plan { display: block; }
+  .main.plan-collapsed .plan-reopen { display: none; }
+  .pane-header { flex-wrap: wrap; }
+}
