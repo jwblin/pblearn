@@ -1,80 +1,86 @@
 # pblearn (prototype)
 
-Proficiency-based learning on your own computer, via the CLI below or a
-desktop GUI (`python3 -m pblearn gui`, or `python3 -m pblearn.gui`
-directly; needs `pywebview`, plus `pytesseract` and Tesseract OCR for
-`code_handwritten` questions). The core (everything but the GUI) is
-stdlib-only Python 3.8+. BSD-3 licensed.
+pblearn is a local (non-web) tool for proficiency-based, or
+mastery-based, learning. Students work through auto-graded and
+handwritten exercises, from the command line or a desktop GUI, and
+move on to later material only once they've shown real mastery of
+its prerequisites — not just a single lucky correct answer.
 
-A teacher can also `mint` password-locked, GUI-only clones to hand out
-to students, and `verify` the signed mastery certificates they
-generate -- needs `cryptography` (signing, at-rest encryption) and, for
-generating a certificate, `qrcode` and `Pillow`. The GUI's "Verify" can
-also batch-check several certificates at once and export the results
-as a spreadsheet, which needs `openpyxl`. None of this is needed for
-ordinary, unlocked use.
+Two things set it apart from a typical quiz tool: teachers can
+require **handwritten work**, submitted as a photo; and pblearn
+**builds the prerequisite tree automatically** from whatever question
+modules are loaded, so learning content from different sources can be
+combined without either source knowing about the other.
 
-    python3 -m pblearn modules [--paths] [--full]  # loaded question modules
-    python3 -m pblearn modules new NAME        # scaffold a new module + sample question
-    python3 -m pblearn modules delete NAME --force  # permanently delete a module
-    python3 -m pblearn questions [--sort teaches|requires] [--full] # list all questions and their front matter
-    python3 -m pblearn questions new ID --module NAME    # scaffold a question in a module
-    python3 -m pblearn questions copy ID NEWID [--module NAME]  # duplicate under a new id
-    python3 -m pblearn questions move ID --module NAME   # relocate to another module, same id
-    python3 -m pblearn questions remove ID --force       # permanently delete a question
-    python3 -m pblearn goal add trace.exam     # goal: question id, concept, or module name
-    python3 -m pblearn plan                    # auto-scaffolded prerequisite tree
-    python3 -m pblearn plan new|save|copy|use|list|delete NAME  # named plans (sets of goals)
-    python3 -m pblearn pool set NAME N [--recursive]  # student-side pool size override
-    python3 -m pblearn practice                # attempt the next available question
-    python3 -m pblearn status
-    python3 -m pblearn reset ID                # erase a question's attempt history (undoes mastery)
-    python3 -m pblearn review [--pass ID|--fail ID]   # instructor grades handwritten work
-    python3 -m pblearn gui [--debug]           # desktop GUI (needs pywebview)
-    python3 -m pblearn mint --plan NAME --out DIR [--count N]  # teacher: mint locked clones
-    python3 -m pblearn verify --badge PATH --roster PATH       # teacher: check a certificate
+Full documentation: https://jwblin.github.io/pblearn/
 
-Data lives in `~/.pblearn` (override with `--home` or `$PBLEARN_HOME`). Set `$EDITOR` for code questions.
+## Download packaged binaries
 
-## Key ideas
-- **Scaffolding across sources:** questions declare `teaches:` concepts and `requires:` concepts or
-  ids. Requirements resolve against *all* loaded modules, so `trace_practice` builds on
-  `intro_python` without either knowing about the other. Add modules with `--modules DIR`,
-  `$PBLEARN_MODULE_PATH`, `modules.path` in `~/.pblearn/.pblearnrc` (a matplotlibrc-style
-  settings file, `key: value` with `#` comments), or `~/.pblearn/modules`. Load only some
-  with `--only-modules NAME` (repeatable, or `$PBLEARN_ONLY_MODULES`) — this filters bundled
-  modules too.
-- **Pool selection:** `requires: 2 of output` means any 2 of the questions that teach
-  `output` (ids work too). Already-planned and mastered ones are chosen first.
-- **Mastery:** a question is mastered after `mastery:` consecutive correct attempts; later
-  questions unlock only when their prerequisites are mastered.
-- **Handwritten work:** the student submits a scan/photo/PDF (stored under the home dir). Either
-  `self_grade: true` (student checks against the posted solution) or it is `pending` until an
-  instructor runs `pblearn review`.
-- **Handwritten code (`code_handwritten`):** a different idea from plain handwritten work — no
-  instructor review at all. A handwritten code photo (JPEG/PNG) is OCR'd into the same editor a
-  `code` question uses; the edit is graded the normal `code` way (so it needs a `tests` or
-  `expected` block), but only once it stays ≥80% similar to the original OCR'd text, so writing
-  the real answer in the editor instead of handwriting it doesn't work. Works the same from the
-  CLI (`practice` prompts for the photo's path) or the GUI (a file picker).
-- **Locked clones:** `pblearn mint --plan NAME --out DIR` builds password-protected, GUI-only
-  copies of a plan for students — the clone's data is encrypted at rest, its plan/modules can't be
-  changed, and it can generate a signed "mastery certificate" image a teacher checks with
-  `pblearn verify`. See `docs/locked-clones.rst`.
+Double-click binaries for v0.1.0 — no Python, Java, or OCR install
+needed; a Java Runtime and Tesseract OCR are bundled in.
 
-## Question format
-Markdown body with a simple front matter (`id, type, title, teaches, requires, mastery, language, choices, answer, rubric, self_grade`).
-Types: `mc`, `short` (`re:` prefix = regex), `code` (fenced `starter`, `tests` or `expected`/`stdin`), `handwritten`,
-`code_handwritten` (like `code`, but the starting point is OCR'd from a handwritten photo instead of a `starter` block).
-`code`/`code_handwritten` default to `language: python`; `language: java` compiles and runs with the JDK instead
-(no `tests` block yet for a non-Python language). See `pblearn/modules/`.
+| OS | Download |
+|----|----------|
+| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.0.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.0/pblearn-macos-latest-v0.1.0.zip) |
+| macOS (Intel) | [pblearn-macos-15-intel-v0.1.0.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.0/pblearn-macos-15-intel-v0.1.0.zip) |
+| Windows | [pblearn-windows-latest-v0.1.0.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.0/pblearn-windows-latest-v0.1.0.zip) |
+| Ubuntu / Linux | [pblearn-ubuntu-latest-v0.1.0.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.0/pblearn-ubuntu-latest-v0.1.0.zip) |
+
+All versions: https://github.com/jwblin/pblearn/releases
+
+## Installing
+
+1. Unzip the download for your OS.
+2. **macOS**: double-click `pblearn.app`.
+   **Windows**: double-click `pblearn.exe`.
+   **Ubuntu/Linux**: run `sh install-linux.sh` once from inside the
+   extracted folder, then launch "pblearn" from your application
+   menu like any other app.
+
+That's it — the GUI opens directly, with no terminal or setup step.
+(A `pblearn-cli`/`pblearn-cli.exe` ships alongside it in the same
+folder, for anyone who specifically wants terminal/scripting access,
+but it's never required.)
+
+## Key features
+
+- **Scaffolding across sources**: questions declare concepts they
+  *teach* and concepts or question ids they *require*. Requirements
+  resolve against every loaded module, so content from unrelated
+  sources builds on each other automatically.
+- **Pool selection**: a requirement like "2 of output" means any 2 of
+  the questions that teach that concept — already-mastered and
+  already-planned ones are preferred first.
+- **Mastery**: a question is mastered after a run of consecutive
+  correct attempts; later questions unlock only once their
+  prerequisites are mastered.
+- **Handwritten work**: a student submits a photo of handwritten work;
+  either it's self-graded against a posted solution, or it waits for
+  an instructor to review it.
+- **Handwritten code**: a handwritten code photo is read via OCR
+  straight into the normal code editor and graded the usual way — no
+  instructor review needed, but editing in a real solution instead of
+  what was actually handwritten is detected and rejected.
+- **Practice Mode**: a home-wide toggle for low-stakes, exploratory
+  review — every question in the plan is unlocked right away, one
+  correct attempt masters a question for good, solutions and detailed
+  feedback show after every attempt, and pool picks rotate on a
+  stable schedule instead of by mastery/struggle. Proficiency Mode
+  (the default) is the real, assessed mastery-tracking mode; Practice
+  Mode is for rehearsing without that pressure.
+- **Locked clones**: a teacher can mint password-locked, GUI-only
+  copies of a plan to hand out to students — encrypted at rest, with
+  its plan and modules fixed — that can generate a signed "mastery
+  certificate" a teacher later verifies.
 
 ## Known prototype limits
-Code runs in a plain subprocess with a timeout (not a real sandbox); OCR exists only for
-`code_handwritten` (code from a handwritten photo), not diagrams or anything else handwritten;
-no paid/remote module fetching; no question randomization; the GUI covers practicing a plan and
-named-plan management, but not module/question CRUD or instructor review — those are CLI only.
 
-Docs: `cd docs && make html`, then open `docs/_build/html/index.html`.
+Code runs in a plain subprocess with a timeout, not a real sandbox.
+OCR exists only for handwritten code, not diagrams or other
+handwritten work. There's no paid/remote module fetching and no
+question randomization. The GUI covers everyday practicing and
+plan management; authoring/managing modules and questions, and
+instructor review of plain handwritten work, aren't in the GUI yet.
 
-Run tests: `python3 -m unittest discover -s tests`
+The core (everything but the GUI) is stdlib-only Python 3.8+.
+BSD-3 licensed.

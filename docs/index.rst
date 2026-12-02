@@ -34,6 +34,14 @@ results as a spreadsheet needs ``openpyxl`` on top of that — again,
 nothing ordinary pblearn use requires. The whole project is released
 under the BSD 3-Clause license.
 
+Data lives in ``~/.pblearn`` (override with ``--home`` or
+``$PBLEARN_HOME``). Set ``$EDITOR`` for code questions.
+
+Docs: ``cd docs && make html``, then open
+``docs/_build/html/index.html``.
+
+Run tests: ``python3 -m unittest discover -s tests``
+
 .. toctree::
    :maxdepth: 2
    :caption: Contents
