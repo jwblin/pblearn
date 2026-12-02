@@ -86,3 +86,41 @@ jobs:
         with:
           name: pblearn-${{ matrix.os }}
           path: dist/
+
+  release:
+    needs: build
+    # Only on an actual version tag -- a manual workflow_dispatch run
+    # has no version to attach a release to, and shouldn't publish
+    # one. `needs: build` already means this is skipped if any one of
+    # the four matrix jobs failed, not just the ones that happened to
+    # run first.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          pattern: pblearn-*
+
+      - name: Zip each OS's build
+        run: |
+          cd artifacts
+          for d in pblearn-*; do
+            zip -r "../${d}-${GITHUB_REF_NAME}.zip" "$d"
+          done
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "pblearn $GITHUB_REF_NAME" \
+            --notes "Packaged binaries for Ubuntu, Windows, and macOS (Apple Silicon and Intel)." \
+            pblearn-ubuntu-latest-"$GITHUB_REF_NAME".zip \
+            pblearn-windows-latest-"$GITHUB_REF_NAME".zip \
+            pblearn-macos-latest-"$GITHUB_REF_NAME".zip \
+            pblearn-macos-15-intel-"$GITHUB_REF_NAME".zip
