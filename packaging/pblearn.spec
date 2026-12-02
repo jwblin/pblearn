@@ -1,0 +1,137 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""PyInstaller spec: builds two executables from one Analysis each --
+a console CLI (``pblearn-cli``) and a windowed, double-click GUI
+(``pblearn``) -- plus, on macOS, wraps the GUI one in a proper
+``.app``. See wiki/decisions/packaging-pyinstaller-ci.md for why two
+executables and why numpy/matplotlib/the JRE/Tesseract need the
+explicit handling below.
+
+Run from the repo root: ``pyinstaller packaging/pblearn.spec``.
+"""
+
+import os
+import sys
+
+from PyInstaller.utils.hooks import collect_all
+
+block_cipher = None
+root = os.path.dirname(os.path.dirname(os.path.abspath(SPEC)))
+
+# numpy/matplotlib are never imported by pblearn's own code -- only by
+# student-submitted question content, invisible to PyInstaller's
+# static import analysis -- so they're forced in explicitly, which
+# also pulls in their own hook-numpy.py/hook-matplotlib.py data files
+# (matplotlib's mpl-data, etc.) that would otherwise be skipped too.
+hiddenimports = []
+collected_datas = []
+collected_binaries = []
+for pkg in ("numpy", "matplotlib"):
+    datas, binaries, imports = collect_all(pkg)
+    collected_datas += datas
+    collected_binaries += binaries
+    hiddenimports += imports
+
+datas = collected_datas + [
+    (os.path.join(root, "pblearn", "modules"), "pblearn/modules"),
+    (os.path.join(root, "pblearn", "gui", "static"), "pblearn/gui/static"),
+    (os.path.join(root, "LICENSE"), "."),
+    (os.path.join(root, "docs", "credits.rst"), "docs"),
+]
+
+if sys.platform.startswith("linux"):
+    # install-linux.sh turns this onedir build into a real
+    # double-clickable app-menu entry -- see packaging/pblearn.desktop
+    # and packaging/install-linux.sh's own docstring-equivalent
+    # comment for why a bare extracted ELF binary isn't enough.
+    datas += [
+        (
+            os.path.join(root, "packaging", "pblearn.desktop"),
+            ".",
+        ),
+        (
+            os.path.join(root, "packaging", "install-linux.sh"),
+            ".",
+        ),
+    ]
+
+# Staged by the CI workflow (see .github/workflows/build.yml) before
+# this spec runs -- a jlinked JRE under build/jre, a Tesseract binary
+# (+ shared libs + eng.traineddata) under build/tesseract. Guarded so
+# a local test build without either staged still succeeds -- Java/OCR
+# then simply fall back to PATH via grading.bundled_bin(), exactly as
+# an unfrozen run always has.
+for src, dest in (
+    (os.path.join(root, "build", "jre"), "jre"),
+    (os.path.join(root, "build", "tesseract"), "tesseract"),
+):
+    if os.path.isdir(src):
+        datas.append((src, dest))
+
+a_cli = Analysis(
+    [os.path.join(root, "pblearn", "__main__.py")],
+    pathex=[root],
+    datas=datas,
+    binaries=collected_binaries,
+    hiddenimports=hiddenimports,
+)
+
+a_gui = Analysis(
+    [os.path.join(root, "packaging", "gui_entry.py")],
+    pathex=[root],
+    datas=datas,
+    binaries=collected_binaries,
+    hiddenimports=hiddenimports,
+)
+
+MERGE((a_cli, "pblearn-cli", "pblearn-cli"), (a_gui, "pblearn", "pblearn"))
+
+pyz_cli = PYZ(a_cli.pure, a_cli.zipped_data, cipher=block_cipher)
+pyz_gui = PYZ(a_gui.pure, a_gui.zipped_data, cipher=block_cipher)
+
+# icon= is left unset (PyInstaller's default) until a real icon asset
+# exists at these paths -- not a blocker for a first working build.
+_icns = os.path.join(root, "packaging", "icons", "pblearn.icns")
+_ico = os.path.join(root, "packaging", "icons", "pblearn.ico")
+
+exe_cli = EXE(
+    pyz_cli,
+    a_cli.scripts,
+    [],
+    exclude_binaries=True,
+    name="pblearn-cli",
+    console=True,
+)
+
+exe_gui = EXE(
+    pyz_gui,
+    a_gui.scripts,
+    [],
+    exclude_binaries=True,
+    name="pblearn",
+    console=False,
+    icon=_ico if os.path.exists(_ico) else None,
+)
+
+coll_cli = COLLECT(
+    exe_cli,
+    a_cli.binaries,
+    a_cli.zipfiles,
+    a_cli.datas,
+    name="pblearn-cli",
+)
+
+coll_gui = COLLECT(
+    exe_gui,
+    a_gui.binaries,
+    a_gui.zipfiles,
+    a_gui.datas,
+    name="pblearn",
+)
+
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll_gui,
+        name="pblearn.app",
+        icon=_icns if os.path.exists(_icns) else None,
+        bundle_identifier="org.pblearn.app",
+    )

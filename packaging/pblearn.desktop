@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=pblearn
+Comment=Proficiency-based learning
+Exec=__PBLEARN_INSTALL_DIR__/pblearn
+Icon=__PBLEARN_INSTALL_DIR__/pblearn.png
+Terminal=false
+Categories=Education;

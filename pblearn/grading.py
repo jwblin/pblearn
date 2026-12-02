@@ -11,6 +11,26 @@ JAVA_COMPILE_TIMEOUT = 10
 JAVA_RUN_TIMEOUT = 5
 
 
+def bundled_bin(subdir, name):
+    """Return the path to a packaged-build binary, or ``name`` bare to
+    fall back to ``PATH`` otherwise.
+
+    A PyInstaller build (``sys.frozen``) places a per-OS JRE under
+    ``jre/`` and a Tesseract OCR binary under ``tesseract/`` alongside
+    the app itself (see ``packaging/pblearn.spec``), so Java grading
+    and OCR work with no system install. An unfrozen run (source
+    checkout, ``pip install``) has no such directory, so this returns
+    ``name`` unchanged and callers get the exact same ``PATH``-based
+    behavior as before this existed.
+    """
+    if not getattr(sys, "frozen", False):
+        return name
+
+    exe = name + (".exe" if sys.platform == "win32" else "")
+    candidate = os.path.join(os.path.dirname(sys.executable), subdir, exe)
+    return candidate if os.path.exists(candidate) else name
+
+
 class GradingUnavailableError(Exception):
     """Raised when a code question's language runtime/toolchain isn't
     installed (e.g. no JDK on PATH for a ``language: java`` question).
@@ -63,20 +83,40 @@ def _run_python(source, stdin=""):
 
     Returns (outcome, stdout, stderr); outcome is "ok", "timeout" or
     "error" (a nonzero exit).
+
+    Unfrozen, this spawns a real ``python -I path``. In a
+    PyInstaller-frozen build ``sys.executable`` is the frozen
+    ``pblearn`` binary itself, not a generic interpreter, so
+    ``-I path`` would just re-launch pblearn's own CLI with those as
+    its argv rather than execute the student's script. Instead the
+    frozen binary is re-invoked with the internal
+    ``--pblearn-internal-run`` flag (handled in ``pblearn/__main__.py``,
+    before any CLI argument parsing), which just runs the given file
+    and exits -- since it's the same frozen process, anything bundled
+    into it (numpy, matplotlib) is already importable with no separate
+    bundling step for this worker. ``-I``'s isolation from user
+    site-packages/environment is moot either way in a frozen build,
+    since there's no ambient site-packages to isolate from.
     """
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "student.py")
         with open(p, "w", encoding="utf-8") as f:
             f.write(source)
 
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable, "--pblearn-internal-run", p]
+        else:
+            cmd = [sys.executable, "-I", p]
+
         try:
             r = subprocess.run(
-                [sys.executable, "-I", p],
+                cmd,
                 input=stdin,
                 capture_output=True,
                 text=True,
                 timeout=TIMEOUT,
                 cwd=d,
+                env={**os.environ, "MPLBACKEND": "Agg"},
             )
         except subprocess.TimeoutExpired:
             return (
@@ -115,7 +155,7 @@ def _run_java(source, stdin=""):
 
         try:
             c = subprocess.run(
-                ["javac", "Main.java"],
+                [bundled_bin("jre/bin", "javac"), "Main.java"],
                 capture_output=True,
                 text=True,
                 timeout=JAVA_COMPILE_TIMEOUT,
@@ -138,7 +178,7 @@ def _run_java(source, stdin=""):
 
         try:
             r = subprocess.run(
-                ["java", "-cp", d, "Main"],
+                [bundled_bin("jre/bin", "java"), "-cp", d, "Main"],
                 input=stdin,
                 capture_output=True,
                 text=True,
@@ -217,7 +257,11 @@ def _run_java_tests_plain_main(source, tests_body):
 
         try:
             c = subprocess.run(
-                ["javac", "Main.java", "Tests.java"],
+                [
+                    bundled_bin("jre/bin", "javac"),
+                    "Main.java",
+                    "Tests.java",
+                ],
                 capture_output=True,
                 text=True,
                 timeout=JAVA_COMPILE_TIMEOUT,
@@ -240,7 +284,7 @@ def _run_java_tests_plain_main(source, tests_body):
 
         try:
             r = subprocess.run(
-                ["java", "-ea", "-cp", d, "Tests"],
+                [bundled_bin("jre/bin", "java"), "-ea", "-cp", d, "Tests"],
                 capture_output=True,
                 text=True,
                 timeout=JAVA_RUN_TIMEOUT,

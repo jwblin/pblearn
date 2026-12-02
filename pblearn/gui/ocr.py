@@ -11,6 +11,8 @@ those tests.
 import difflib
 import os
 
+from ..grading import bundled_bin
+
 SUPPORTED_EXTENSIONS = (".jpg", ".jpeg", ".png")
 
 # How similar an edited code_handwritten submission must stay to the
@@ -48,6 +50,15 @@ def ocr_image(path):
             "OCR requires the 'pytesseract' and 'Pillow' packages "
             "(pip install pytesseract pillow). %s" % e
         )
+
+    # A packaged build bundles its own Tesseract binary (see
+    # packaging/pblearn.spec) rather than requiring one on PATH --
+    # bundled_bin() returns the bare name unchanged outside a frozen
+    # build, so an unpackaged run keeps relying on PATH exactly as
+    # before this existed.
+    pytesseract.pytesseract.tesseract_cmd = bundled_bin(
+        "tesseract", "tesseract"
+    )
 
     try:
         image = Image.open(path)
