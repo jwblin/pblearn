@@ -24,3 +24,12 @@ autodoc_member_order = "bysource"
 autodoc_mock_imports = ["webview", "pytesseract", "PIL"]
 exclude_patterns = ["_build"]
 html_theme = "alabaster"
+
+# Sphinx 5.2+ defaults to listing every autodoc-documented class/
+# function/method as its own toctree/sidebar entry under "API
+# reference" -- noisy next to every other page's handful of named
+# subsections. Only suppresses those autodoc object entries; ordinary
+# RST section headings (every other page's subsections) are
+# unaffected. No-op on an older local Sphinx that predates this
+# option (e.g. 5.0.2), which never showed the entries anyway.
+toc_object_entries = False
