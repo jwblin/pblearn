@@ -71,8 +71,14 @@ jobs:
           choco install tesseract --no-progress
           New-Item -ItemType Directory -Force -Path build/tesseract
           $tess = (Get-Command tesseract).Source
-          Copy-Item $tess build/tesseract/
-          Copy-Item (Split-Path $tess)/tessdata build/tesseract/tessdata -Recurse
+          Copy-Item -Path $tess -Destination build/tesseract/
+          # Named params + Join-Path, not "(expr)/literal" -- PowerShell's
+          # argument-mode tokenizer splits on that bare "/" into two
+          # separate positional arguments, overflowing Copy-Item's
+          # Path/Destination pair ("a positional parameter cannot be
+          # found that accepts argument ...").
+          $tessdataSrc = Join-Path (Split-Path $tess) "tessdata"
+          Copy-Item -Path $tessdataSrc -Destination build/tesseract/tessdata -Recurse
 
       - run: pyinstaller packaging/pblearn.spec
 
