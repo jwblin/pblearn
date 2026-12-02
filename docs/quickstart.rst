@@ -13,6 +13,13 @@ up the CLI way described below first.
    $ python3 -m pblearn plan
    $ python3 -m pblearn practice
 
+Installation
+------------
+
+Information about installing packaged binaries and obtaining the
+source code are in the ``README.md`` file at
+https://github.com/jwblin/pblearn.
+
 A first session
 ---------------
 

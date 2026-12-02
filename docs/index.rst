@@ -37,11 +37,6 @@ under the BSD 3-Clause license.
 Data lives in ``~/.pblearn`` (override with ``--home`` or
 ``$PBLEARN_HOME``). Set ``$EDITOR`` for code questions.
 
-Docs: ``cd docs && make html``, then open
-``docs/_build/html/index.html``.
-
-Run tests: ``python3 -m unittest discover -s tests``
-
 .. toctree::
    :maxdepth: 2
    :caption: Contents
@@ -56,4 +51,5 @@ Run tests: ``python3 -m unittest discover -s tests``
    architecture
    api
    credits
+   development_notes
    additional_reasoning

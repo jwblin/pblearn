@@ -1,4 +1,4 @@
-Appendix: Additional Architectural Reasoning
+Appendix: Additional architectural Reasoning
 =============================================
 
 This appendix records design discussions that are more detailed, or more
