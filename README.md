@@ -84,3 +84,7 @@ instructor review of plain handwritten work, aren't in the GUI yet.
 
 The core (everything but the GUI) is stdlib-only Python 3.8+.
 BSD-3 licensed.
+
+The pblearn code and documentation were mainly written by the Claude
+Code AI using prompts by Johnny Lin. Johnny Lin made some minor
+manual edits.
