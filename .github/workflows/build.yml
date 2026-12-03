@@ -23,7 +23,20 @@ jobs:
         # confirmed a *standard*-tier runner (free on public repos,
         # unlike a "-large"/"-xlarge" suffix, which requires a paid
         # plan even on a public repo).
-        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
+        #
+        # ubuntu-22.04, not ubuntu-latest (Ubuntu 24.04, glibc 2.39+):
+        # a PyInstaller Linux build only runs forward -- a newer-glibc
+        # build fails outright on an older-glibc machine
+        # ("version `GLIBC_2.38' not found"), confirmed by actually
+        # running an ubuntu-latest build on a glibc-2.35 (22.04-class)
+        # machine. Building on the *oldest* still-supported runner
+        # maximizes how many real student machines the binary runs
+        # on, the opposite of what "latest" optimizes for here.
+        # ubuntu-22.04 itself deprecates 2026-09-17, retires
+        # 2027-04-17 -- fine for now, will need its own migration
+        # before then, same maintenance category as the macOS labels
+        # above.
+        os: [ubuntu-22.04, windows-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -120,7 +133,7 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --title "pblearn $GITHUB_REF_NAME" \
             --notes "Packaged binaries for Ubuntu, Windows, and macOS (Apple Silicon and Intel)." \
-            pblearn-ubuntu-latest-"$GITHUB_REF_NAME".zip \
+            pblearn-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
             pblearn-windows-latest-"$GITHUB_REF_NAME".zip \
             pblearn-macos-latest-"$GITHUB_REF_NAME".zip \
             pblearn-macos-15-intel-"$GITHUB_REF_NAME".zip
