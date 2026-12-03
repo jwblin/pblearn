@@ -140,6 +140,9 @@ arrow to the left of a concept's name to open or close it; "Expand
 all"/"Collapse all" in the pane header does the same for every
 concept at once. The tree opens automatically to whichever question
 you're currently working on, so you don't have to go looking for it.
+A concept you've opened or closed by hand stays that way across a
+refresh — including switching "End at top"/"Start at top" below —
+until you change it again or click "Collapse all".
 
 By default the tree is rooted at your goal: it sits at the top with
 no indent, and each prerequisite is nested one level deeper the more

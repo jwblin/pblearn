@@ -579,6 +579,10 @@
   var MARK_CLASS = { "✓": "done", "?": "pending" };
   var planTreeExpanded = false; // sticky "Expand all"/"Collapse all" state
   var planTreeInverted = false; // sticky "Foundation view"/"Goal view" state
+  var manuallyExpandedConcepts = new Set(); // sticky per-concept expand state,
+  // keyed by name (not DOM identity) so it survives renderPlanTree's full
+  // rebuild on every refresh, including a tree-direction change -- see
+  // wiki/decisions/plan-pane-concept-focus.md's "Follow-on" section.
 
   function conceptMarkStyle(done, total) {
     /* An inline conic-gradient fill proportional to done/total, on
@@ -667,6 +671,7 @@
       containsCurrent = containsCurrent || part.containsCurrent;
       names = names.concat(part.names);
     });
+    var manuallyExpanded = manuallyExpandedConcepts.has(node.name);
 
     var bodyHtml =
       node.questions.map(renderQuestionRow).join("") +
@@ -726,7 +731,7 @@
     return {
       html:
         '<div class="tree-node' +
-        (containsCurrent ? " expanded" : "") +
+        (containsCurrent || manuallyExpanded ? " expanded" : "") +
         '" data-concept="' +
         escapeHtml(node.name) +
         '"><div class="tree-row tree-concept-row">' +
@@ -883,7 +888,16 @@
   planList.addEventListener("click", function (e) {
     var toggleBtn = e.target.closest(".tree-toggle");
     if (toggleBtn) {
-      toggleBtn.closest(".tree-node").classList.toggle("expanded");
+      var toggledNode = toggleBtn.closest(".tree-node");
+      var nowExpanded = toggledNode.classList.toggle("expanded");
+      var toggledName = toggledNode.dataset.concept;
+      if (toggledName) {
+        if (nowExpanded) {
+          manuallyExpandedConcepts.add(toggledName);
+        } else {
+          manuallyExpandedConcepts.delete(toggledName);
+        }
+      }
       return;
     }
 
@@ -967,6 +981,12 @@
     .addEventListener("click", function () {
       planTreeExpanded = !planTreeExpanded;
       this.textContent = planTreeExpanded ? "Collapse all" : "Expand all";
+      if (!planTreeExpanded) {
+        // A genuine full reset -- otherwise a previously manually-
+        // expanded concept would silently reopen on the next
+        // unrelated refresh despite "Collapse all" having just run.
+        manuallyExpandedConcepts.clear();
+      }
       planList.querySelectorAll(".tree-node").forEach(function (n) {
         n.classList.toggle("expanded", planTreeExpanded);
       });
