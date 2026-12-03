@@ -63,6 +63,25 @@ module name
    A whole module, such as ``intro_python``. The plan contains every question
    in the module.
 
+Unlike a concept goal, a module goal does not get a shared node per
+concept -- every question in the module becomes its own separate entry
+in the plan, since a module goal still expands through
+:meth:`Library.expand <pblearn.library.Library.expand>` the same way a
+question id does. For a module where each concept has only a handful
+of questions this stays readable, but for a module with many questions
+per concept, the default tree can show a very large number of
+same-looking entries. Pair the goal with ``--sum-by-concepts`` (see
+:doc:`plans`, "Reading the plan") to see one node per *concept*
+instead, with that concept's own questions listed beneath it:
+
+.. code-block:: console
+
+   $ python3 -m pblearn goal add intro_pfs_practice
+   $ python3 -m pblearn plan --sum-by-concepts
+
+The GUI's Plan pane always shows this concept-level view, with no
+equivalent flag needed; see :doc:`gui`.
+
 Names are checked when you add them. An unknown name is an error (exit code 1)
 and **nothing is changed**, even if other names in the same command were
 valid:
