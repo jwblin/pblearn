@@ -557,6 +557,9 @@
   // ---- plan tree (concept drill-down + question selection) ----
 
   var planList = document.getElementById("planList");
+  var jumpToCurrentQuestionBtn = document.getElementById(
+    "jumpToCurrentQuestionBtn"
+  );
   var planConceptFocusInput = document.getElementById(
     "planConceptFocusInput"
   );
@@ -635,31 +638,28 @@
   function renderConceptNode(node) {
     /* Recursively render one concept node (or a lightweight
        "already shown above" marker for a repeat via a
-       diamond-shaped dependency). Returns {html, containsCurrent,
-       names} so a node whose subtree holds the current question can
-       be auto-expanded without a second DOM pass, and so the full
+       diamond-shaped dependency). Returns {html, names} so the full
        set of real (non-duplicate) concept names in this subtree can
        be collected in the same walk, for the "jump to concept"
        picker's options (see focusConcept()/populatePlanConceptFocusList()
-       below). */
+       below). A node starts expanded only if the user manually
+       opened it (manuallyExpandedConcepts) -- it does *not*
+       auto-expand toward the current question any more; see
+       focusCurrentQuestion() for the explicit, one-click way to find
+       it instead (wiki/architecture/gui.md's "Follow-on" on this). */
     if (node.duplicate) {
       return {
         html:
           '<div class="tree-row tree-dup"><span class="tree-title">' +
           escapeHtml(node.name) +
           " <em>(shown above)</em></span></div>",
-        containsCurrent: false,
         names: [],
       };
     }
 
-    var containsCurrent = node.questions.some(function (q) {
-      return q.current;
-    });
     var childParts = node.children.map(renderConceptNode);
     var names = [node.name];
     childParts.forEach(function (part) {
-      containsCurrent = containsCurrent || part.containsCurrent;
       names = names.concat(part.names);
     });
     var manuallyExpanded = manuallyExpandedConcepts.has(node.name);
@@ -722,7 +722,7 @@
     return {
       html:
         '<div class="tree-node' +
-        (containsCurrent || manuallyExpanded ? " expanded" : "") +
+        (manuallyExpanded ? " expanded" : "") +
         '" data-concept="' +
         escapeHtml(node.name) +
         '"><div class="tree-row tree-concept-row">' +
@@ -738,7 +738,6 @@
         '<div class="tree-children">' +
         bodyHtml +
         "</div></div>",
-      containsCurrent: containsCurrent,
       names: names,
     };
   }
@@ -758,13 +757,16 @@
   }
 
   function renderPlanTree(tree) {
-    /* Render get_plan_tree()'s nested payload. The path to the
-       current question is auto-expanded regardless of the sticky
-       Expand-all state, which (if on) additionally forces every
-       other node open too. */
+    /* Render get_plan_tree()'s nested payload. Every node starts
+       collapsed (except one the user has manually opened before --
+       see manuallyExpandedConcepts) unless the sticky Expand-all
+       state forces everything open; there's no more auto-expand
+       toward the current question -- see focusCurrentQuestion()
+       for the explicit replacement. */
     if (!tree.roots.length) {
       planList.innerHTML = '<p class="plan-empty">No goals set.</p>';
       populatePlanConceptFocusList([]);
+      jumpToCurrentQuestionBtn.disabled = true;
       return;
     }
 
@@ -786,6 +788,10 @@
         n.classList.add("expanded");
       });
     }
+
+    jumpToCurrentQuestionBtn.disabled = !planList.querySelector(
+      ".tree-question-row.current"
+    );
   }
 
   function refreshPlan() {
@@ -801,6 +807,32 @@
       current ? current.id : null,
       planTreeInverted
     ).then(renderPlanTree);
+  }
+
+  function revealTreeNode(target, flashRow) {
+    /* Shared by focusConcept() and focusCurrentQuestion(): expands
+       target plus every ancestor up to the tree's root, so it's
+       actually reachable/visible rather than hidden behind a
+       collapsed parent, then scrolls flashRow into view and briefly
+       highlights it. */
+    target.classList.add("expanded");
+    var ancestor = target.parentElement;
+    while (ancestor && ancestor !== planList) {
+      if (
+        ancestor.classList &&
+        ancestor.classList.contains("tree-node") &&
+        !ancestor.classList.contains("expanded")
+      ) {
+        ancestor.classList.add("expanded");
+      }
+      ancestor = ancestor.parentElement;
+    }
+
+    flashRow.scrollIntoView({ behavior: "smooth", block: "start" });
+    flashRow.classList.add("tree-node-focus-flash");
+    setTimeout(function () {
+      flashRow.classList.remove("tree-node-focus-flash");
+    }, 1500);
   }
 
   function focusConcept(name) {
@@ -831,36 +863,30 @@
 
     planConceptFocusError.hidden = true;
 
-    /* Expand the target itself -- so its own questions (the "and the
-       questions for that concept" half of the ask) are visible, not
-       just its position -- as well as every ancestor up to the
-       tree's root, so the expanded target is actually reachable/
-       visible rather than hidden behind a collapsed parent. */
-    target.classList.add("expanded");
-    var ancestor = target.parentElement;
-    while (ancestor && ancestor !== planList) {
-      if (
-        ancestor.classList &&
-        ancestor.classList.contains("tree-node") &&
-        !ancestor.classList.contains("expanded")
-      ) {
-        ancestor.classList.add("expanded");
-      }
-      ancestor = ancestor.parentElement;
-    }
-
-    target.scrollIntoView({ behavior: "smooth", block: "start" });
-
     /* The node's own row is always the first .tree-concept-row in
        document order within it -- it comes before any nested child
        nodes' rows -- so a plain querySelector (first match) finds
        it without needing a child/descendant-scoped selector. */
-    var row = target.querySelector(".tree-concept-row");
-    row.classList.add("tree-node-focus-flash");
-    setTimeout(function () {
-      row.classList.remove("tree-node-focus-flash");
-    }, 1500);
+    revealTreeNode(target, target.querySelector(".tree-concept-row"));
   }
+
+  function focusCurrentQuestion() {
+    /* "Jump to current question": like focusConcept(), but anchored
+       on whichever question row is flagged .current rather than a
+       typed-in concept name -- the explicit, one-click way back to
+       "where am I" now that the tree no longer auto-expands there
+       by default (see renderConceptNode()). A no-op if there's
+       nothing current to jump to -- shouldn't normally fire, since
+       the button is disabled in that case (see renderPlanTree()). */
+    var row = planList.querySelector(".tree-question-row.current");
+    if (!row) {
+      return;
+    }
+
+    revealTreeNode(row.closest(".tree-node"), row);
+  }
+
+  jumpToCurrentQuestionBtn.addEventListener("click", focusCurrentQuestion);
 
   planConceptFocusBtn.addEventListener("click", function () {
     focusConcept(planConceptFocusInput.value);

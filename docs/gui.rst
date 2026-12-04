@@ -135,14 +135,15 @@ The Plan pane's concept tree
 -----------------------------
 
 The Plan pane shows your plan as a tree of **concepts**, with the
-questions for each concept nested underneath it. Click the small
-arrow to the left of a concept's name to open or close it; "Expand
-all"/"Collapse all" in the pane header does the same for every
-concept at once. The tree opens automatically to whichever question
-you're currently working on, so you don't have to go looking for it.
-A concept you've opened or closed by hand stays that way across a
+questions for each concept nested underneath it. The tree starts
+fully collapsed every time a plan is first shown (a new goal added,
+or the app just launched); click the small arrow to the left of a
+concept's name to open or close it, or use "Expand all"/"Collapse
+all" in the pane header to do the same for every concept at once. A
+concept you've opened or closed by hand stays that way across a
 refresh — including switching "End at top"/"Start at top" below —
-until you change it again or click "Collapse all".
+until you change it again or click "Collapse all", and "Collapse
+all" itself stays in effect across a refresh too.
 
 By default the tree is rooted at your goal: it sits at the top with
 no indent, and each prerequisite is nested one level deeper the more
@@ -160,6 +161,14 @@ above)" line everywhere else, the same convention already used for a
 concept reached twice on the goal-rooted side. Switching back to
 "End at top" returns to the default.
 
+The crosshair button right before "Jump to concept…" is "Jump to
+current question" — since the tree no longer opens there
+automatically, this is the one-click way back to it: it opens the
+current question's concept and every concept above it, and scrolls
+to and briefly highlights the question's own row specifically. It's
+greyed out whenever there's no current question to jump to (for
+example, no goals set yet).
+
 Type a concept's name into the "Jump to concept…" box in the pane
 header (or pick one from its suggestions) and press Enter, or click
 the arrow button beside it, to find that concept wherever it sits in
@@ -167,9 +176,9 @@ the tree: it opens (showing its own questions), every concept above
 it opens too, and it's scrolled to the top of the pane and briefly
 highlighted so it's easy to spot. The suggestions only ever list
 concepts that are actually in your current plan — an unrecognized
-name shows an inline error instead. This is a one-time jump, not a
-standing filter: it doesn't change what Expand all/Collapse all or
-future questions do to the tree afterward.
+name shows an inline error instead. Both of these are one-time
+jumps, not a standing filter: neither changes what Expand all/
+Collapse all or future questions do to the tree afterward.
 
 Every row has a small mark on its left showing progress, in the same
 mastered/awaiting-review/neither sense used throughout pblearn
