@@ -54,6 +54,40 @@ records each clone's id, password and public key — keep this; it's
 what :ref:`pblearn verify <verifying-a-certificate>` needs later, and
 it's the only place a forgotten password can be recovered from.
 
+The roster is a JSON array with one object (row) added per clone
+minted — running ``mint`` again with the same roster path appends
+further rows rather than starting over. Each row has:
+
+``clone_id``
+   The clone's unique id — also the name of its own subdirectory
+   under ``--out``.
+
+``password``
+   The password this clone was minted with, or ``null`` if it was
+   minted with ``--no-password``.
+
+``public_key``
+   This clone's certificate-signing public key, in PEM format —
+   what ``pblearn verify`` checks a certificate's signature against.
+
+``plan_id``
+   The plan name (or bare goal) this clone was minted from, as given
+   to ``--plan``.
+
+``minted_at``
+   When this clone was minted, as a Unix timestamp.
+
+``bundle_path``
+   The path to this clone's own bundle directory.
+
+``no_password``
+   Whether this clone was minted with ``--no-password``.
+
+``certificate_enabled``
+   Whether this clone can generate a certificate — always ``false``
+   when ``no_password`` is true (see `No-password practice clones`_
+   below).
+
 Options:
 
 ``--plan NAME``
