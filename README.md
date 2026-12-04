@@ -16,15 +16,15 @@ Full documentation: https://jwblin.github.io/pblearn/
 
 ## Download packaged binaries
 
-Double-click binaries for v0.1.2 — no Python, Java, or OCR install
+Double-click binaries for v0.1.3 — no Python, Java, or OCR install
 needed; a Java Runtime and Tesseract OCR are bundled in.
 
 | OS | Download |
 |----|----------|
-| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.2.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.2/pblearn-macos-latest-v0.1.2.zip) |
-| macOS (Intel) | [pblearn-macos-15-intel-v0.1.2.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.2/pblearn-macos-15-intel-v0.1.2.zip) |
-| Windows | [pblearn-windows-latest-v0.1.2.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.2/pblearn-windows-latest-v0.1.2.zip) |
-| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.2.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.2/pblearn-ubuntu-22.04-v0.1.2.zip) |
+| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.3.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.3/pblearn-macos-latest-v0.1.3.zip) |
+| macOS (Intel) | [pblearn-macos-15-intel-v0.1.3.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.3/pblearn-macos-15-intel-v0.1.3.zip) |
+| Windows | [pblearn-windows-latest-v0.1.3.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.3/pblearn-windows-latest-v0.1.3.zip) |
+| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.3.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.3/pblearn-ubuntu-22.04-v0.1.3.zip) |
 
 All versions: https://github.com/jwblin/pblearn/releases
 
