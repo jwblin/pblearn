@@ -93,8 +93,8 @@
   }
 
   function syncDirtyState() {
-    /* Mirror answerDirty/moduleSettingsDirty into the Python side
-       (Api.dirty_answer/dirty_module_settings) so
+    /* Mirror answerDirty/practiceModeSettingsDirty into the Python
+       side (Api.dirty_answer/dirty_module_settings) so
        window.events.closing's handler -- which runs on the GUI
        thread, both for the native close button and for the rail's
        own Exit button -- can check them without calling back into
@@ -102,13 +102,13 @@
        handler. See wiki/architecture/gui.md for why. Fire-and-forget:
        a failure here would only mean an exit-time confirm is missed,
        not shown wrongly, so it's not routed through callApi's error
-       banner. */
+       banner. Module settings apply immediately (no staging), so
+       they're never part of this combined flag. */
     if (window.pywebview && window.pywebview.api) {
       window.pywebview.api
         .set_dirty_state(
           answerDirty,
-          moduleSettingsDirty ||
-            practiceModeSettingsDirty ||
+          practiceModeSettingsDirty ||
             masterySettingsDirty ||
             mcRandomizeSettingsDirty ||
             learnMoreSettingsDirty ||
@@ -125,15 +125,6 @@
        types, but only the false->true transition is new news. */
     if (value !== answerDirty) {
       answerDirty = value;
-      syncDirtyState();
-    }
-  }
-
-  function setModuleSettingsDirty(value) {
-    /* Same change-only guard as setAnswerDirty, for the Settings
-       modal's staged module-directory/include-bundled edits. */
-    if (value !== moduleSettingsDirty) {
-      moduleSettingsDirty = value;
       syncDirtyState();
     }
   }
@@ -1557,10 +1548,9 @@
   var typeMixSettingsError = document.getElementById("typeMixSettingsError");
 
   var pendingHomePath = null; // chosen via "Choose…", not yet switched to
-  var stagedModulePaths = []; // edited locally until "Apply settings and
-  // exit" (see settingsApplyBtn's handler below)
-  var moduleSettingsDirty = false; // staged edits not yet applied -- see
-  // requestCloseSettingsModal()'s discard-confirm below.
+  var stagedModulePaths = []; // mirrors the saved module.path list --
+  // applied immediately on every add/remove, never staged (see
+  // applyModuleSettingsNow() below)
   var practiceModeSettingsDirty = false; // same, for the mode toggle
   var masterySettingsDirty = false; // same, for the mastery/pools section
   var mcRandomizeSettingsDirty = false; // same, for the mc-randomize checkbox
@@ -1671,7 +1661,6 @@
     typeMixSettingsError.hidden = true;
     pendingHomePath = null;
     settingsHomePath.value = "";
-    setModuleSettingsDirty(false);
     setPracticeModeSettingsDirty(false);
     setMasterySettingsDirty(false);
     setMcRandomizeSettingsDirty(false);
@@ -1757,7 +1746,6 @@
        creates or fixes, so it's shown regardless of which branch
        below is taken. */
     if (
-      moduleSettingsDirty ||
       practiceModeSettingsDirty ||
       masterySettingsDirty ||
       codeSettingsDirty ||
@@ -1769,8 +1757,9 @@
         function () {
           /* The user just explicitly chose to discard these -- clear
              every staged flag so a later app-exit doesn't ask about
-             the same already-discarded changes all over again. */
-          setModuleSettingsDirty(false);
+             the same already-discarded changes all over again.
+             Module settings aren't staged any more, so there's
+             nothing of theirs to clear here. */
           setMasterySettingsDirty(false);
           setCodeSettingsDirty(false);
           setTypeMixSettingsDirty(false);
@@ -2514,6 +2503,49 @@
     );
   }
 
+  function refreshModuleDependentPickers() {
+    /* Re-fetches the two concept pickers that are otherwise only
+       populated once per Settings-modal-open (see openSettingsModal
+       below), so a module change made later in the same session
+       doesn't leave them showing concepts from the old library. */
+    callApi("get_code_handwritten_eligible_counts").then(function (s) {
+      codeHandwrittenEligibleCounts = s;
+      populateCodeHandwrittenConceptSelect();
+      renderCodeHandwrittenList();
+    });
+
+    callApi("get_concept_type_counts").then(function (s) {
+      conceptTypeCounts = s;
+      populateTypeMixConceptSelect();
+    });
+  }
+
+  function applyModuleSettingsNow(newPaths, newIncludeBundled) {
+    /* Saves+reloads immediately, like #treeDirection's own change
+       listener does for the Plan pane -- unlike every other Settings
+       section, which stays staged until "Apply settings and exit".
+       Returns the save's ok flag so a caller that optimistically
+       changed its own control (the bundled checkbox) can revert on
+       failure. */
+    return callApi(
+      "save_module_settings",
+      newPaths,
+      newIncludeBundled
+    ).then(function (result) {
+      if (!result.ok) {
+        moduleSettingsError.textContent = result.error;
+        moduleSettingsError.hidden = false;
+        return false;
+      }
+
+      moduleSettingsError.hidden = true;
+      stagedModulePaths = newPaths;
+      renderModuleDirList();
+      refreshModuleDependentPickers();
+      return true;
+    });
+  }
+
   document
     .getElementById("addModuleDirBtn")
     .addEventListener("click", function () {
@@ -2521,9 +2553,10 @@
         if (path === null) {
           return; // dialog was cancelled
         }
-        stagedModulePaths.push(path);
-        setModuleSettingsDirty(true);
-        renderModuleDirList();
+        applyModuleSettingsNow(
+          stagedModulePaths.concat([path]),
+          includeBundledCheckbox.checked
+        );
       });
     });
 
@@ -2533,40 +2566,24 @@
       return;
     }
 
-    stagedModulePaths.splice(Number(btn.dataset.index), 1);
-    setModuleSettingsDirty(true);
-    renderModuleDirList();
+    var newPaths = stagedModulePaths.slice();
+    newPaths.splice(Number(btn.dataset.index), 1);
+    applyModuleSettingsNow(newPaths, includeBundledCheckbox.checked);
   });
 
   includeBundledCheckbox.addEventListener("change", function () {
-    setModuleSettingsDirty(true);
-  });
-
-  function applyModuleSettings() {
-    /* First step of "Apply settings and exit" below. Resolves true
-       (saved, or nothing staged to save) or false (save failed --
-       the caller stops the chain there, leaving this section's own
-       error showing instead of moving on to the next step). */
-    if (!moduleSettingsDirty) {
-      return Promise.resolve(true);
-    }
-
-    return callApi(
-      "save_module_settings",
-      stagedModulePaths,
-      includeBundledCheckbox.checked
-    ).then(function (result) {
-      if (result.ok) {
-        moduleSettingsError.hidden = true;
-        setModuleSettingsDirty(false);
-        return true;
+    /* The browser has already flipped .checked by the time this
+       runs, so a failed save must flip it back explicitly -- unlike
+       the dir-list handlers above, which only ever render
+       stagedModulePaths after a successful save and so never need to
+       undo an optimistic DOM change. */
+    var checked = includeBundledCheckbox.checked;
+    applyModuleSettingsNow(stagedModulePaths, checked).then(function (ok) {
+      if (!ok) {
+        includeBundledCheckbox.checked = !checked;
       }
-
-      moduleSettingsError.textContent = result.error;
-      moduleSettingsError.hidden = false;
-      return false;
     });
-  }
+  });
 
   practiceModeOptions.forEach(function (opt) {
     opt.addEventListener("click", function () {
@@ -2584,8 +2601,9 @@
     /* Runs first in "Apply settings and exit" below, since Practice
        Mode's own effect on mastery should already be in place before
        applyMasterySettings() reads/saves the (possibly now-moot)
-       override field right after it. Same true/false contract as
-       applyModuleSettings() above. */
+       override field right after it. Resolves true (saved, or
+       nothing staged to save) or false (save failed -- the caller
+       stops the chain there). */
     if (!practiceModeSettingsDirty) {
       return Promise.resolve(true);
     }
@@ -2628,7 +2646,7 @@
 
   function applyMasterySettings() {
     /* Second step of "Apply settings and exit" below; same
-       true/false contract as applyModuleSettings() above. */
+       true/false contract as applyPracticeModeSettings() above. */
     if (!masterySettingsDirty) {
       return Promise.resolve(true);
     }
@@ -2670,7 +2688,7 @@
   function applyMcRandomizeSettings() {
     /* New step of "Apply settings and exit" below, between
        applyMasterySettings() and applyCodeSettings(); same
-       true/false contract as applyModuleSettings() above. */
+       true/false contract as applyPracticeModeSettings() above. */
     if (!mcRandomizeSettingsDirty) {
       return Promise.resolve(true);
     }
@@ -2694,7 +2712,7 @@
   function applyLearnMoreSettings() {
     /* New step of "Apply settings and exit" below, between
        applyMcRandomizeSettings() and applyCodeSettings(); same
-       true/false contract as applyModuleSettings() above. */
+       true/false contract as applyPracticeModeSettings() above. */
     if (!learnMoreSettingsDirty) {
       return Promise.resolve(true);
     }
@@ -2940,10 +2958,10 @@
 
   function applyCodeSettings() {
     /* Third step of "Apply settings and exit" below; same true/false
-       contract as applyModuleSettings()/applyMasterySettings() above.
-       save_code_handwritten_settings replaces the whole setting with
-       stagedCodeHandwritten, so a concept removed from the staged
-       list is correctly cleared.
+       contract as applyPracticeModeSettings()/applyMasterySettings()
+       above. save_code_handwritten_settings replaces the whole
+       setting with stagedCodeHandwritten, so a concept removed from
+       the staged list is correctly cleared.
 
        A shortfall is a standing problem, not a one-time save-time
        notice -- if the section wasn't touched this session (nothing
@@ -3281,44 +3299,40 @@
          still showing and needs fixing first. The home switch (if
          any) always runs last, since it's the most impactful step
          and everything else should already be safely saved to the
-         *current* home before leaving it. */
-      applyModuleSettings().then(function (moduleOk) {
-        if (!moduleOk) {
+         *current* home before leaving it. Module settings aren't
+         part of this chain at all -- they're saved immediately when
+         changed (see applyModuleSettingsNow() above), not staged. */
+      applyPracticeModeSettings().then(function (practiceModeOk) {
+        if (!practiceModeOk) {
           return;
         }
 
-        applyPracticeModeSettings().then(function (practiceModeOk) {
-          if (!practiceModeOk) {
+        applyMasterySettings().then(function (masteryOk) {
+          if (!masteryOk) {
             return;
           }
 
-          applyMasterySettings().then(function (masteryOk) {
-            if (!masteryOk) {
+          applyMcRandomizeSettings().then(function (mcRandomizeOk) {
+            if (!mcRandomizeOk) {
               return;
             }
 
-            applyMcRandomizeSettings().then(function (mcRandomizeOk) {
-              if (!mcRandomizeOk) {
+            applyLearnMoreSettings().then(function (learnMoreOk) {
+              if (!learnMoreOk) {
                 return;
               }
 
-              applyLearnMoreSettings().then(function (learnMoreOk) {
-                if (!learnMoreOk) {
+              applyCodeSettings().then(function (codeOk) {
+                if (!codeOk) {
                   return;
                 }
 
-                applyCodeSettings().then(function (codeOk) {
-                  if (!codeOk) {
+                applyTypeMixSettings().then(function (typeMixOk) {
+                  if (!typeMixOk) {
                     return;
                   }
 
-                  applyTypeMixSettings().then(function (typeMixOk) {
-                    if (!typeMixOk) {
-                      return;
-                    }
-
-                    applyHomeSwitch();
-                  });
+                  applyHomeSwitch();
                 });
               });
             });

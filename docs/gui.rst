@@ -427,10 +427,11 @@ The rail's "Settings" button opens a dialog covering everything
 needing to relaunch. Every field below is staged locally as you edit
 it; nothing takes effect until you click "Apply settings and exit"
 at the bottom, which applies everything in the dialog, in its
-current state, in one action, then closes it. Closing the dialog any
-other way (the ✕) asks for confirmation first if anything is staged,
-the same guard used everywhere else a GUI action could otherwise
-silently discard something.
+current state, in one action, then closes it -- except Module search
+directories, which applies each change immediately (see below).
+Closing the dialog any other way (the ✕) asks for confirmation first
+if anything is staged, the same guard used everywhere else a GUI
+action could otherwise silently discard something.
 
 * **Data directory** — shows the home directory currently in use.
   "Choose…" opens a native folder picker and stages the chosen path
@@ -439,7 +440,15 @@ silently discard something.
 * **Module search directories** — a list of extra directories to
   search for question modules in (the ``modules.path`` setting
   described below), plus a checkbox for whether to include pblearn's
-  own bundled modules at all.
+  own bundled modules at all. Unlike every other section here, a
+  change here -- adding or removing a directory, or toggling the
+  checkbox -- is saved to the current home's ``.pblearnrc`` and the
+  running library reloaded immediately, with no need to click "Apply
+  settings and exit"; a failed save (an invalid directory) shows its
+  error inline and leaves the control showing its last-good value.
+  The "Code questions" and "Question type mix" concept pickers below
+  are refreshed right after, so a concept gained or lost by the
+  module change is reflected there without reopening the dialog.
 * **Mode** — a "Practice Mode" / "Proficiency Mode" toggle for
   ``practice.mode``; see :doc:`practice`'s "Practice Mode" section
   for what each mode means. Selecting Practice Mode greys out the
@@ -492,13 +501,12 @@ silently discard something.
   question's own *authored* type, never the type the "Code
   questions" setting above might remap it to.
 
-"Apply settings and exit" applies these in order: first the module
-search directories and bundled-modules toggle, then the Mode toggle,
-then the mastery/pool settings, then the code-questions setting,
-then the question type mix — each written into the *current* home's
-``.pblearnrc`` and the
-running library reloaded immediately, no relaunch needed — and only
-last, if a new data directory was staged, the switch itself (asking
+"Apply settings and exit" applies the remaining staged sections in
+order: first the Mode toggle, then the mastery/pool settings, then
+the code-questions setting, then the question type mix — each
+written into the *current* home's ``.pblearnrc`` and the running
+library reloaded immediately, no relaunch needed — and only last, if
+a new data directory was staged, the switch itself (asking
 for confirmation first, always, unlike other goal/plan changes,
 which only confirm when there's an unsubmitted answer in progress —
 a different data directory means an entirely different progress
@@ -511,12 +519,12 @@ closing.
 
 Module search directories, the Mode toggle, the mastery/pool
 settings, the code-questions setting and the question type mix are
-all per-home,
-like goals and plans, not global. Switching to a different data
-directory shows that directory's own settings (empty, until you
-apply some there), not the ones you applied before; switching back
-shows the original ones again, unchanged. Switching *plans* within
-the same home never changes any of these, in either direction — see
+all per-home, like goals and plans, not global. Switching to a
+different data directory shows that directory's own settings (empty,
+until you set some there, or apply some there for the sections that
+stay staged), not the ones in place before; switching back shows the
+original ones again, unchanged. Switching *plans* within the same
+home never changes any of these, in either direction — see
 :doc:`plans`'s "Switching plans".
 
 Exiting
@@ -525,10 +533,11 @@ Exiting
 The rail's "Exit" button and the window's own close button (the ✕ in
 the title bar/frame) both ask the same question before closing: if
 there's an unsubmitted answer in the Answer pane, or unapplied
-changes staged in the Settings dialog (an added/removed module
-directory, the bundled-modules checkbox, an edited mastery/pool
+changes staged in the Settings dialog (an edited mastery/pool
 setting, or a chosen-but-not-yet-switched-to data directory, none
-yet applied via "Apply settings and exit"), a dialog asks
+yet applied via "Apply settings and exit" — module search
+directories are never part of this, since they're saved the moment
+they're changed), a dialog asks
 whether to exit anyway and discard them. With nothing unapplied,
 closing either way happens immediately, with no prompt. A plan or
 goal change itself is never part of this check — those save to disk
