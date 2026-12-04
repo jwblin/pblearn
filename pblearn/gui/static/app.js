@@ -646,23 +646,44 @@
        opened it (manuallyExpandedConcepts) -- it does *not*
        auto-expand toward the current question any more; see
        focusCurrentQuestion() for the explicit, one-click way to find
-       it instead (wiki/architecture/gui.md's "Follow-on" on this). */
+       it instead (wiki/architecture/gui.md's "Follow-on" on this).
+
+       A node also force-opens if a *descendant* is manually
+       expanded (tracked bottom-up into the returned "expanded"
+       field, same mechanism the old containsCurrent used), not just
+       when its own name is in the set -- otherwise, switching
+       "Start at top"/"End at top" rebuilds a genuinely different
+       tree shape with different ancestors, and an expanded concept
+       several levels down would be individually still "expanded"
+       but practically invisible, hidden behind newly-collapsed
+       ancestors that were never themselves clicked open in the new
+       shape. See wiki/architecture/gui.md's "Follow-on" for the
+       reported symptom this fixes. A duplicate stub never
+       propagates this -- it isn't really this concept's rendered
+       position, so it says nothing about whether its *real*
+       occurrence (elsewhere, with its own real ancestor chain)
+       needs opening. */
     if (node.duplicate) {
       return {
         html:
-          '<div class="tree-row tree-dup"><span class="tree-title">' +
+          '<div class="tree-row tree-dup" data-concept="' +
+          escapeHtml(node.name) +
+          '" title="Click to jump to where this is shown">' +
+          '<span class="tree-title">' +
           escapeHtml(node.name) +
           " <em>(shown above)</em></span></div>",
         names: [],
+        expanded: false,
       };
     }
 
     var childParts = node.children.map(renderConceptNode);
     var names = [node.name];
+    var manuallyExpanded = manuallyExpandedConcepts.has(node.name);
     childParts.forEach(function (part) {
       names = names.concat(part.names);
+      manuallyExpanded = manuallyExpanded || part.expanded;
     });
-    var manuallyExpanded = manuallyExpandedConcepts.has(node.name);
 
     var bodyHtml =
       node.questions.map(renderQuestionRow).join("") +
@@ -739,6 +760,7 @@
         bodyHtml +
         "</div></div>",
       names: names,
+      expanded: manuallyExpanded,
     };
   }
 
@@ -809,21 +831,33 @@
     ).then(renderPlanTree);
   }
 
+  function markExpanded(node) {
+    /* Expands node and records it in manuallyExpandedConcepts,
+       exactly like a manual toggle click -- shared by the toggle
+       click handler and revealTreeNode() below, so a reveal
+       survives the next refresh (e.g. picking a different question
+       to work on, which calls refreshPlan() just like a direction
+       toggle does) instead of silently collapsing back. Reported
+       directly: a reveal used to be a one-shot, DOM-only expand with
+       no persistence, which looked fine until the very next render
+       quietly undid it. */
+    node.classList.add("expanded");
+    if (node.dataset.concept) {
+      manuallyExpandedConcepts.add(node.dataset.concept);
+    }
+  }
+
   function revealTreeNode(target, flashRow) {
     /* Shared by focusConcept() and focusCurrentQuestion(): expands
        target plus every ancestor up to the tree's root, so it's
        actually reachable/visible rather than hidden behind a
        collapsed parent, then scrolls flashRow into view and briefly
        highlights it. */
-    target.classList.add("expanded");
+    markExpanded(target);
     var ancestor = target.parentElement;
     while (ancestor && ancestor !== planList) {
-      if (
-        ancestor.classList &&
-        ancestor.classList.contains("tree-node") &&
-        !ancestor.classList.contains("expanded")
-      ) {
-        ancestor.classList.add("expanded");
+      if (ancestor.classList && ancestor.classList.contains("tree-node")) {
+        markExpanded(ancestor);
       }
       ancestor = ancestor.parentElement;
     }
@@ -836,12 +870,14 @@
   }
 
   function focusConcept(name) {
-    /* "Jump to concept": a one-shot action, not a persistent filter
-       -- fires once per click/Enter, same tier as the existing ad
-       hoc expand/collapse toggle, and isn't expected to survive the
-       next unrelated refreshPlan() call (e.g. after the next
-       attempt). Looks the name up against the tree already rendered
-       in the live DOM, via the same data-concept attribute
+    /* "Jump to concept": fires once per click/Enter, but the
+       expand it produces is *not* one-shot -- revealTreeNode()
+       records every node it opens in manuallyExpandedConcepts, the
+       same as a manual toggle click, so it survives the next
+       refreshPlan() (e.g. picking a different question to work on)
+       instead of silently collapsing back. Only the scroll/flash
+       are one-time. Looks the name up against the tree already
+       rendered in the live DOM, via the same data-concept attribute
        convention renderConceptNode's pool-edit controls already use
        (concept names here are simple slugs, so CSS.escape is enough
        -- no further escaping concerns beyond what escapeHtml already
@@ -875,9 +911,13 @@
        on whichever question row is flagged .current rather than a
        typed-in concept name -- the explicit, one-click way back to
        "where am I" now that the tree no longer auto-expands there
-       by default (see renderConceptNode()). A no-op if there's
-       nothing current to jump to -- shouldn't normally fire, since
-       the button is disabled in that case (see renderPlanTree()). */
+       by default (see renderConceptNode()). Its reveal persists
+       across the next refresh exactly like focusConcept()'s does
+       (see revealTreeNode()'s own comment) -- picking a different
+       question to practice next shouldn't collapse what was just
+       opened. A no-op if there's nothing current to jump to --
+       shouldn't normally fire, since the button is disabled in that
+       case (see renderPlanTree()). */
     var row = planList.querySelector(".tree-question-row.current");
     if (!row) {
       return;
@@ -915,6 +955,21 @@
           manuallyExpandedConcepts.delete(toggledName);
         }
       }
+      return;
+    }
+
+    var dupRow = e.target.closest(".tree-dup");
+    if (dupRow) {
+      /* "(shown above)" on its own doesn't say *where* -- with the
+         tree starting fully collapsed (see renderPlanTree()), the
+         real occurrence can be several levels deep under an
+         unrelated-looking branch, with nothing nearby to click.
+         Reused focusConcept() (same jump a typed-in name triggers)
+         rather than a second implementation, since the real
+         occurrence is guaranteed to exist somewhere in the live DOM
+         (get_plan_tree()'s own duplicate-marking can't produce an
+         orphan -- see wiki/architecture/gui.md's "Follow-on"). */
+      focusConcept(dupRow.dataset.concept);
       return;
     }
 

@@ -398,7 +398,13 @@ button.rail-item:hover {
 .tree-question-row.current { background: var(--accent-soft); }
 .tree-question-row.current .tree-title { color: var(--accent); font-weight: 500; }
 .tree-question-row.locked { opacity: 0.45; cursor: default; pointer-events: none; }
-.tree-dup { color: var(--faint); font-size: 12px; font-style: italic; }
+.tree-dup {
+  color: var(--faint);
+  font-size: 12px;
+  font-style: italic;
+  cursor: pointer;
+}
+.tree-dup:hover { background: var(--accent-soft); }
 .tree-count-edit {
   background: none;
   border: none;

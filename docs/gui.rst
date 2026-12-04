@@ -140,10 +140,12 @@ fully collapsed every time a plan is first shown (a new goal added,
 or the app just launched); click the small arrow to the left of a
 concept's name to open or close it, or use "Expand all"/"Collapse
 all" in the pane header to do the same for every concept at once. A
-concept you've opened or closed by hand stays that way across a
-refresh — including switching "End at top"/"Start at top" below —
-until you change it again or click "Collapse all", and "Collapse
-all" itself stays in effect across a refresh too.
+concept you've opened or closed by hand stays open — and visible,
+automatically opening whichever concepts now sit above it, since
+"End at top"/"Start at top" below reorganizes the tree into genuinely
+different ancestors each way — across any refresh, until you change
+it again or click "Collapse all", and "Collapse all" itself stays in
+effect across a refresh too.
 
 By default the tree is rooted at your goal: it sits at the top with
 no indent, and each prerequisite is nested one level deeper the more
@@ -158,8 +160,12 @@ to bottom in the order you'd actually learn it, rather than
 backwards from the goal. A concept that feeds more than one later
 concept is shown in full the first time and as a short "(shown
 above)" line everywhere else, the same convention already used for a
-concept reached twice on the goal-rooted side. Switching back to
-"End at top" returns to the default.
+concept reached twice on the goal-rooted side. Click a "(shown
+above)" line to jump straight to where it's actually shown — the
+tree starts fully collapsed, so that real occurrence can be several
+levels deep under an unrelated-looking branch with nothing nearby to
+click otherwise. Switching back to "End at top" returns to the
+default.
 
 The crosshair button right before "Jump to concept…" is "Jump to
 current question" — since the tree no longer opens there
@@ -176,9 +182,11 @@ the tree: it opens (showing its own questions), every concept above
 it opens too, and it's scrolled to the top of the pane and briefly
 highlighted so it's easy to spot. The suggestions only ever list
 concepts that are actually in your current plan — an unrecognized
-name shows an inline error instead. Both of these are one-time
-jumps, not a standing filter: neither changes what Expand all/
-Collapse all or future questions do to the tree afterward.
+name shows an inline error instead. Either jump's own expand sticks
+around just like opening a concept by hand would — it survives
+picking a different question to work on next, and is only cleared
+by "Collapse all" — only the scroll-to and brief highlight are
+one-time.
 
 Every row has a small mark on its left showing progress, in the same
 mastered/awaiting-review/neither sense used throughout pblearn
