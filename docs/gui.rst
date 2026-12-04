@@ -167,7 +167,7 @@ levels deep under an unrelated-looking branch with nothing nearby to
 click otherwise. Switching back to "End at top" returns to the
 default.
 
-The crosshair button right before "Jump to concept…" is "Jump to
+The "Jump to ⌖" button right before "Jump to concept…" is "Jump to
 current question" — since the tree no longer opens there
 automatically, this is the one-click way back to it: it opens the
 current question's concept and every concept above it, and scrolls

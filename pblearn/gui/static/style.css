@@ -328,6 +328,22 @@ button.rail-item:hover {
   cursor: pointer;
 }
 .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+.jump-to-current-btn {
+  /* Carries its own label ("Jump to <icon>"), so it can't stay a
+     fixed 26x26 square like a bare icon-btn -- width and height
+     follow its content instead, both overriding .icon-btn's fixed
+     26x26. Same padding/font-size/border as
+     .plan-concept-focus-input right next to it (border inherited
+     from .icon-btn), rather than a hardcoded height, so the two
+     stay the same height by construction even if that input's own
+     sizing changes later. */
+  width: auto;
+  height: auto;
+  padding: 8px 10px;
+  font-size: 13px;
+  gap: 4px;
+  white-space: nowrap;
+}
 
 /* plan: a concept tree, drill-down with depth-gated question
    selection -- see wiki/architecture/gui.md's "concept-tree Plan
