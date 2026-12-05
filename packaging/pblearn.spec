@@ -3,8 +3,8 @@
 a console CLI (``pblearn-cli``) and a windowed, double-click GUI
 (``pblearn``) -- plus, on macOS, wraps the GUI one in a proper
 ``.app``. See wiki/decisions/packaging-pyinstaller-ci.md for why two
-executables and why numpy/matplotlib/the JRE/Tesseract need the
-explicit handling below.
+executables and why numpy/matplotlib/pandas/scikit-learn/the JRE/
+Tesseract need the explicit handling below.
 
 Run from the repo root: ``pyinstaller packaging/pblearn.spec``.
 """
@@ -17,15 +17,20 @@ from PyInstaller.utils.hooks import collect_all
 block_cipher = None
 root = os.path.dirname(os.path.dirname(os.path.abspath(SPEC)))
 
-# numpy/matplotlib are never imported by pblearn's own code -- only by
-# student-submitted question content, invisible to PyInstaller's
-# static import analysis -- so they're forced in explicitly, which
-# also pulls in their own hook-numpy.py/hook-matplotlib.py data files
+# numpy/matplotlib/pandas/scikit-learn are never imported by pblearn's
+# own code -- only by student-submitted question content, invisible
+# to PyInstaller's static import analysis -- so they're forced in
+# explicitly, which also pulls in their own hook-numpy.py/
+# hook-matplotlib.py/hook-pandas.py/hook-sklearn.py data files
 # (matplotlib's mpl-data, etc.) that would otherwise be skipped too.
+# "sklearn", not "scikit-learn", below -- collect_all() keys on the
+# actual importable module name, not the PyPI distribution name;
+# confirmed directly, "scikit-learn" silently collects nothing at all
+# (a warning, not an error) rather than failing loudly.
 hiddenimports = []
 collected_datas = []
 collected_binaries = []
-for pkg in ("numpy", "matplotlib"):
+for pkg in ("numpy", "matplotlib", "pandas", "sklearn"):
     datas, binaries, imports = collect_all(pkg)
     collected_datas += datas
     collected_binaries += binaries

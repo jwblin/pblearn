@@ -47,6 +47,11 @@ already bundles all of them:
 * Batch-verifying certificates from the GUI and exporting the
   results as a spreadsheet needs ``openpyxl`` on top of that.
 
+This doesn't cover what a ``code``/``code_handwritten`` question's
+*own* submitted source can import (``numpy``/``matplotlib``/
+``pandas``/``scikit-learn``, bundled for exactly that) — see
+`Which interpreter/compiler grades a question`_ below.
+
 .. _grading-toolchain:
 
 Which interpreter/compiler grades a question
@@ -65,7 +70,8 @@ library, is configurable, with this precedence:
   :ref:`.pblearnrc <pblearnrc>`, if set; (2) a real ``python3``/
   ``python`` discovered on ``PATH``, if your machine happens to have
   one installed; (3) otherwise, the Python bundled inside the binary
-  itself — stdlib plus ``numpy``/``matplotlib`` only, nothing else.
+  itself — stdlib plus ``numpy``/``matplotlib``/``pandas``/
+  ``scikit-learn`` only, nothing else.
 * **Java**, and any future compiled/interpreted language: (1)
   ``grading.java.interpreter`` (a JDK/JRE home directory, the same
   way ``JAVA_HOME`` conventionally works — one setting covers both
