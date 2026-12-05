@@ -205,6 +205,13 @@ you; see :doc:`../gui`.
    # everywhere, not just enough to unlock (built-in default: false)
    pool.require_full: true
 
+   # which interpreter/compiler grades a code question in this
+   # language, and extra directories to search for its own
+   # modules/classes; unset by default (see "Recognized settings" below)
+   grading.python.interpreter: /usr/bin/python3
+   grading.python.extra_path: /home/me/pblearn-helpers
+   grading.java.interpreter: /usr/lib/jvm/openjdk-17
+
 Recognized settings:
 
 ``modules.path``
@@ -271,6 +278,22 @@ Recognized settings:
    being fully mastered. Set it with ``pblearn pool require-full``,
    and back to normal with ``pblearn pool allow-partial``; see
    :ref:`pool-selection`.
+
+``grading.<language>.interpreter``
+   Overrides which interpreter/compiler grades a ``code``/
+   ``code_handwritten`` question in that language — an interpreter
+   executable for Python, a JDK/JRE home directory (its own
+   ``bin/java``/``bin/javac``) for Java. Unset by default; see
+   :ref:`grading-toolchain` for the full precedence this fits into
+   (packaged binary vs. running from source).
+
+``grading.<language>.extra_path``
+   A comma-separated list of extra directories to search for that
+   language's own modules/classes while grading — pure ``.py``
+   source, or ``.java``/``.class``/``.jar`` for Java — layered on top
+   of whichever interpreter/compiler is actually used, regardless of
+   which one that is. Unset by default (nothing extra searched); see
+   :ref:`grading-toolchain`.
 
 A malformed line (anything without a ``:``) is an error, reported the same
 way any other pblearn error is, rather than silently ignored or a

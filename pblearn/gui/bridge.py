@@ -442,14 +442,20 @@ class Api:
             else:
                 try:
                     ok, feedback = grading.grade_code(
-                        q, response, practice_mode=self.lib.practice_mode
+                        q,
+                        response,
+                        practice_mode=self.lib.practice_mode,
+                        rc_source=self.store.rc_source,
                     )
                 except grading.GradingUnavailableError as e:
                     ok, feedback, record = False, str(e), False
         else:
             try:
                 ok, feedback = _GRADERS[qtype](
-                    q, response, practice_mode=self.lib.practice_mode
+                    q,
+                    response,
+                    practice_mode=self.lib.practice_mode,
+                    rc_source=self.store.rc_source,
                 )
             except grading.GradingUnavailableError as e:
                 ok, feedback, record = False, str(e), False

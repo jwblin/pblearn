@@ -18,7 +18,8 @@ Installation
 
 Information about installing packaged binaries and obtaining the
 source code are in the ``README.md`` file at
-https://github.com/jwblin/pblearn.
+https://github.com/jwblin/pblearn. For details on the installation
+process and dependencies, see :doc:`installation`.
 
 A first session
 ---------------

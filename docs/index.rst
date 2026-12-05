@@ -42,6 +42,7 @@ Data lives in ``~/.pblearn`` (override with ``--home`` or
    :caption: Contents
 
    quickstart
+   installation
    gui
    practice
    goals

@@ -43,6 +43,7 @@ from pblearn.rc import (
     load_rc,
     parse_rc,
     rc_bool,
+    rc_grading_toolchain,
     rc_int,
     rc_module_paths,
     rc_type_mix,
@@ -3157,6 +3158,33 @@ class T(unittest.TestCase):
         with self.assertRaises(LibraryError):
             load_library(default_paths(self.tmp.name), home=self.tmp.name)
 
+    def test_rc_grading_toolchain_parses_every_configured_language(self):
+        """``rc_grading_toolchain`` returns {} when unset, and parses
+        every ``grading.<language>.interpreter``/``.extra_path`` key
+        into {language: {interpreter, extra_path}} -- a language with
+        only one of the two fields set still gets both keys, the
+        other defaulting to ``None``/``[]``.
+        """
+        self.assertEqual(rc_grading_toolchain(self.tmp.name), {})
+
+        with open(os.path.join(self.tmp.name, ".pblearnrc"), "w") as f:
+            f.write(
+                "grading.python.interpreter: /usr/bin/python3\n"
+                "grading.python.extra_path: /a, /b\n"
+                "grading.java.extra_path: /c\n"
+            )
+
+        self.assertEqual(
+            rc_grading_toolchain(self.tmp.name),
+            {
+                "python": {
+                    "interpreter": "/usr/bin/python3",
+                    "extra_path": ["/a", "/b"],
+                },
+                "java": {"interpreter": None, "extra_path": ["/c"]},
+            },
+        )
+
     def test_rc_readers_accept_a_dict_directly(self):
         """``rc_int``/``rc_bool``/``rc_module_paths`` accept an
         already-loaded settings dict in place of a home path -- the
@@ -3174,6 +3202,7 @@ class T(unittest.TestCase):
             "modules.include_bundled": "false",
             "modules.path": "/a, /b",
             "type_mix.booleans": "code=1",
+            "grading.python.interpreter": "/usr/bin/python3",
         }
         nonexistent = "/no/such/path/at/all"
 
@@ -3181,6 +3210,10 @@ class T(unittest.TestCase):
         self.assertFalse(rc_bool(settings, "modules.include_bundled", True))
         self.assertEqual(rc_module_paths(settings), ["/a", "/b"])
         self.assertEqual(rc_type_mix(settings), {"booleans": {"code": 1.0}})
+        self.assertEqual(
+            rc_grading_toolchain(settings)["python"]["interpreter"],
+            "/usr/bin/python3",
+        )
         self.assertEqual(rc_int(nonexistent, "struggle.threshold", 3), 3)
 
         with self.assertRaises(RCError):
@@ -4294,6 +4327,191 @@ class T(unittest.TestCase):
         ):
             with self.assertRaises(grading.GradingUnavailableError):
                 grading.grade_code(q, "public class Main {}")
+
+    def test_resolve_python_command_unfrozen_always_sys_executable(self):
+        """Unfrozen: unconditionally [sys.executable, "-I"], even
+        with an rc override configured -- there's no failure case for
+        "the interpreter already running pblearn" to fall through
+        from, so the override never actually applies to this axis.
+        """
+        from pblearn import grading
+
+        argv, extra_path = grading._resolve_python_command(
+            {"grading.python.interpreter": "/some/other/python"}
+        )
+
+        self.assertEqual(argv, [grading.sys.executable, "-I"])
+        self.assertEqual(extra_path, [])
+
+    def test_resolve_python_command_frozen_tiers(self):
+        """Frozen: (1) an rc-overridden interpreter wins first, with
+        no -I; (2) else a discovered python3/python on PATH, also no
+        -I; (3) else the frozen binary itself via
+        --pblearn-internal-run (today's only behavior) -- -I is moot
+        there either way, see _run_python's own docstring.
+        """
+        from unittest import mock
+
+        from pblearn import grading
+
+        with mock.patch.object(grading.sys, "frozen", True, create=True):
+            argv, extra_path = grading._resolve_python_command(
+                {
+                    "grading.python.interpreter": "/opt/py/bin/python3",
+                    "grading.python.extra_path": "/a",
+                }
+            )
+            self.assertEqual(argv, ["/opt/py/bin/python3"])
+            self.assertEqual(extra_path, ["/a"])
+
+            with mock.patch.object(
+                grading.shutil,
+                "which",
+                side_effect=lambda n: (
+                    "/usr/bin/python3" if n == "python3" else None
+                ),
+            ):
+                argv, _ = grading._resolve_python_command(None)
+                self.assertEqual(argv, ["/usr/bin/python3"])
+
+            with mock.patch.object(grading.shutil, "which", return_value=None):
+                argv, _ = grading._resolve_python_command(None)
+                self.assertEqual(
+                    argv,
+                    [grading.sys.executable, "--pblearn-internal-run"],
+                )
+
+    def test_resolve_java_bin_tiers(self):
+        """(1) an rc-overridden JDK/JRE home's own bin/<name>, if it
+        exists; (2) <name> discovered on PATH if frozen (today's
+        *unfrozen* behavior, now also available frozen); (3) the
+        bundled JRE if frozen and nothing else resolved; unfrozen
+        with no override, a bare PATH lookup (today's only behavior,
+        unchanged).
+        """
+        from unittest import mock
+
+        from pblearn import grading
+
+        self.assertEqual(grading._resolve_java_bin("javac", None), "javac")
+
+        jdk_home = os.path.join(self.tmp.name, "jdk")
+        os.makedirs(os.path.join(jdk_home, "bin"))
+        javac_path = os.path.join(jdk_home, "bin", "javac")
+        with open(javac_path, "w") as f:
+            f.write("")
+
+        rc_source = {"grading.java.interpreter": jdk_home}
+        self.assertEqual(
+            grading._resolve_java_bin("javac", rc_source), javac_path
+        )
+        # "java" wasn't actually created under jdk_home/bin, so this
+        # falls through past tier 1 even with the override configured.
+        self.assertEqual(grading._resolve_java_bin("java", rc_source), "java")
+
+        with mock.patch.object(grading.sys, "frozen", True, create=True):
+            with mock.patch.object(
+                grading.shutil, "which", return_value="/usr/bin/javac"
+            ):
+                self.assertEqual(
+                    grading._resolve_java_bin("javac", None),
+                    "/usr/bin/javac",
+                )
+
+            with mock.patch.object(grading.shutil, "which", return_value=None):
+                # No bundled jre/ staged alongside this test binary,
+                # so bundled_bin() itself falls back to the bare name
+                # -- see its own docstring.
+                self.assertEqual(
+                    grading._resolve_java_bin("javac", None), "javac"
+                )
+
+    def test_extra_path_writable(self):
+        """Every configured directory must be writable for this to
+        be true -- checked directly (os.access), and an empty
+        extra_path is trivially writable.
+        """
+        from pblearn import grading
+
+        self.assertTrue(grading._extra_path_writable([]))
+
+        writable_dir = os.path.join(self.tmp.name, "writable")
+        os.makedirs(writable_dir)
+        self.assertTrue(grading._extra_path_writable([writable_dir]))
+
+        readonly_dir = os.path.join(self.tmp.name, "readonly")
+        os.makedirs(readonly_dir)
+        os.chmod(readonly_dir, 0o500)
+        try:
+            self.assertFalse(
+                grading._extra_path_writable([writable_dir, readonly_dir])
+            )
+        finally:
+            os.chmod(readonly_dir, 0o700)
+
+    def test_python_extra_path_end_to_end(self):
+        """A real rc-configured extra_path directory holding a pure
+        Python helper module is actually importable at grading time,
+        via the bootstrap script's sys.path[0:0] insertion -- -I
+        would otherwise make this invisible, since it ignores
+        PYTHONPATH outright.
+        """
+        from pblearn import grading
+
+        helpers_dir = os.path.join(self.tmp.name, "helpers")
+        os.makedirs(helpers_dir)
+        with open(os.path.join(helpers_dir, "helper.py"), "w") as f:
+            f.write("def add(a, b):\n    return a + b\n")
+
+        q = parse_question(
+            "---\nid: x\ntype: code\nteaches: y\n---\n"
+            "q\n\n```expected\n5\n```\n"
+        )
+
+        ok, fb = grading.grade_code(
+            q,
+            "import helper\nprint(helper.add(2, 3))",
+            rc_source={"grading.python.extra_path": helpers_dir},
+        )
+
+        self.assertTrue(ok, fb)
+
+    def test_java_extra_path_end_to_end(self):
+        """A real rc-configured extra_path directory holding a raw,
+        uncompiled .java helper class is found and compiled via the
+        classpath's own implicit sourcepath behavior, with no special
+        flag needed -- confirmed directly with a real javac/java run
+        during planning; this is the regression test for it.
+        """
+        from pblearn import grading
+
+        helpers_dir = os.path.join(self.tmp.name, "helpers")
+        os.makedirs(helpers_dir)
+        with open(os.path.join(helpers_dir, "Helper.java"), "w") as f:
+            f.write(
+                "public class Helper {\n"
+                "    public static int add(int a, int b) {\n"
+                "        return a + b;\n"
+                "    }\n"
+                "}\n"
+            )
+
+        q = self._java_question(expected="5")
+        source = (
+            "public class Main {\n"
+            "    public static void main(String[] args) {\n"
+            "        System.out.println(Helper.add(2, 3));\n"
+            "    }\n"
+            "}\n"
+        )
+
+        ok, fb = grading.grade_code(
+            q,
+            source,
+            rc_source={"grading.java.extra_path": helpers_dir},
+        )
+
+        self.assertTrue(ok, fb)
 
     def test_handwritten_flow(self):
         """Handwritten work is pending until reviewed; self-graded work records

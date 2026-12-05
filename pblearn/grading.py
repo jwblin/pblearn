@@ -2,9 +2,12 @@
 
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+
+from .rc import rc_grading_toolchain
 
 TIMEOUT = 5
 JAVA_COMPILE_TIMEOUT = 10
@@ -31,6 +34,94 @@ def bundled_bin(subdir, name):
     return candidate if os.path.exists(candidate) else name
 
 
+def _toolchain_for(language, rc_source):
+    """``rc_grading_toolchain(rc_source)``'s entry for ``language``,
+    or the "nothing configured" default if ``rc_source`` is ``None``
+    (no :class:`pblearn.store.Store` in scope, e.g. a direct call
+    with no home/clone context at all) or has nothing set for this
+    language -- never raises, same as every ``rc_*`` reader does for
+    a missing key.
+    """
+    if rc_source is None:
+        return {"interpreter": None, "extra_path": []}
+
+    return rc_grading_toolchain(rc_source).get(
+        language, {"interpreter": None, "extra_path": []}
+    )
+
+
+def _extra_path_writable(extra_path):
+    """Whether every directory in ``extra_path`` can be written to by
+    this process, checked directly (``os.access``) rather than
+    assumed -- a teacher-provided directory may be shared or
+    read-only (e.g. a network drive). An empty ``extra_path`` is
+    trivially writable: there's nothing to write into, so nothing
+    needs suppressing.
+    """
+    return all(os.access(p, os.W_OK) for p in extra_path)
+
+
+def _resolve_python_command(rc_source):
+    """``(argv_prefix, extra_path)`` for running student Python code
+    -- see wiki/decisions/grading-toolchain-resolution.md for the
+    full precedence this implements and why.
+
+    Unfrozen: always ``[sys.executable, "-I"]``, unconditionally --
+    today's only behavior; there's no fallback case for "the
+    interpreter already running pblearn." Frozen: (1) an
+    rc-overridden interpreter, (2) a real ``python3``/``python``
+    discovered on ``PATH``, (3) the frozen binary itself via
+    ``--pblearn-internal-run`` (today's only behavior). ``-I`` is
+    dropped on tiers 1/2: once a real external interpreter is in
+    play (configured or discovered), isolating it from its own
+    environment no longer serves the purpose ``-I`` exists for --
+    the whole point of these tiers is "use what's actually installed
+    there."
+    """
+    toolchain = _toolchain_for("python", rc_source)
+    extra_path = toolchain["extra_path"]
+
+    if not getattr(sys, "frozen", False):
+        return [sys.executable, "-I"], extra_path
+
+    if toolchain["interpreter"]:
+        return [toolchain["interpreter"]], extra_path
+
+    discovered = shutil.which("python3") or shutil.which("python")
+    if discovered:
+        return [discovered], extra_path
+
+    return [sys.executable, "--pblearn-internal-run"], extra_path
+
+
+def _resolve_java_bin(name, rc_source):
+    """The ``javac``/``java`` binary to invoke -- generalizes
+    :func:`bundled_bin` with an rc override ahead of it. See
+    wiki/decisions/grading-toolchain-resolution.md.
+
+    (1) an rc-overridden JDK/JRE home's own ``bin/<name>``, if it
+    exists; (2) ``<name>`` discovered on ``PATH`` if frozen (today's
+    *unfrozen* behavior, now also available when frozen); (3) the
+    bundled JRE if frozen and nothing else resolved (today's only
+    frozen behavior); unfrozen with no override, a bare ``PATH``
+    lookup (today's only behavior, unchanged).
+    """
+    toolchain = _toolchain_for("java", rc_source)
+    if toolchain["interpreter"]:
+        candidate = os.path.join(toolchain["interpreter"], "bin", name)
+        if os.path.exists(candidate):
+            return candidate
+
+    if not getattr(sys, "frozen", False):
+        return name
+
+    discovered = shutil.which(name)
+    if discovered:
+        return discovered
+
+    return bundled_bin("jre/bin", name)
+
+
 class GradingUnavailableError(Exception):
     """Raised when a code question's language runtime/toolchain isn't
     installed (e.g. no JDK on PATH for a ``language: java`` question).
@@ -46,24 +137,25 @@ class GradingUnavailableError(Exception):
     pass
 
 
-def grade_mc(q, response, practice_mode=False):
+def grade_mc(q, response, practice_mode=False, rc_source=None):
     """Grade a multiple-choice response (a letter) against the answer key.
 
-    ``practice_mode`` is accepted (and ignored) only so every grader
-    shares one call signature for :mod:`pblearn.gui.bridge`'s
-    type-keyed dispatch -- an mc question's feedback is already just
-    "Not quite.", nothing further to withhold or reveal between
-    modes the way :func:`grade_code`'s traceback/timeout/diff detail
-    is.
+    ``practice_mode``/``rc_source`` are accepted (and ignored) only
+    so every grader shares one call signature for
+    :mod:`pblearn.gui.bridge`'s type-keyed dispatch -- an mc
+    question's feedback is already just "Not quite.", nothing
+    further to withhold or reveal between modes the way
+    :func:`grade_code`'s traceback/timeout/diff detail is, and it has
+    no interpreter/compiler of its own for ``rc_source`` to resolve.
     """
     ok = response.strip().lower() == q.answer[0].strip().lower()
     return ok, "" if ok else "Not quite."
 
 
-def grade_short(q, response, practice_mode=False):
+def grade_short(q, response, practice_mode=False, rc_source=None):
     """Grade a short-answer response by normalized match or ``re:`` regex.
 
-    ``practice_mode`` is accepted (and ignored); see
+    ``practice_mode``/``rc_source`` are accepted (and ignored); see
     :func:`grade_mc`'s own docstring for why.
     """
     norm = " ".join(response.lower().split())
@@ -78,35 +170,60 @@ def grade_short(q, response, practice_mode=False):
     return False, "Not quite."
 
 
-def _run_python(source, stdin=""):
+def _run_python(source, stdin="", rc_source=None):
     """Run Python source in a fresh interpreter.
 
     Returns (outcome, stdout, stderr); outcome is "ok", "timeout" or
-    "error" (a nonzero exit).
+    "error" (a nonzero exit). ``rc_source`` (a :class:`pblearn.store.
+    Store`'s own ``rc_source``) resolves which interpreter actually
+    runs this and any configured ``extra_path`` -- see
+    :func:`_resolve_python_command` and
+    wiki/decisions/grading-toolchain-resolution.md.
 
-    Unfrozen, this spawns a real ``python -I path``. In a
-    PyInstaller-frozen build ``sys.executable`` is the frozen
-    ``pblearn`` binary itself, not a generic interpreter, so
-    ``-I path`` would just re-launch pblearn's own CLI with those as
-    its argv rather than execute the student's script. Instead the
-    frozen binary is re-invoked with the internal
-    ``--pblearn-internal-run`` flag (handled in ``pblearn/__main__.py``,
-    before any CLI argument parsing), which just runs the given file
-    and exits -- since it's the same frozen process, anything bundled
-    into it (numpy, matplotlib) is already importable with no separate
-    bundling step for this worker. ``-I``'s isolation from user
-    site-packages/environment is moot either way in a frozen build,
-    since there's no ambient site-packages to isolate from.
+    Unfrozen with nothing configured, this spawns a real
+    ``python -I path``. In a PyInstaller-frozen build with nothing
+    configured, ``sys.executable`` is the frozen ``pblearn`` binary
+    itself, not a generic interpreter, so ``-I path`` would just
+    re-launch pblearn's own CLI with those as its argv rather than
+    execute the student's script. Instead the frozen binary is
+    re-invoked with the internal ``--pblearn-internal-run`` flag
+    (handled in ``pblearn/__main__.py``, before any CLI argument
+    parsing), which just runs the given file and exits -- since it's
+    the same frozen process, anything bundled into it (numpy,
+    matplotlib) is already importable with no separate bundling step
+    for this worker. ``-I``'s isolation from user site-packages/
+    environment is moot either way in a frozen build, since there's
+    no ambient site-packages to isolate from.
     """
+    argv_prefix, extra_path = _resolve_python_command(rc_source)
+
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "student.py")
         with open(p, "w", encoding="utf-8") as f:
             f.write(source)
 
-        if getattr(sys, "frozen", False):
-            cmd = [sys.executable, "--pblearn-internal-run", p]
+        if extra_path:
+            # -I (today's default tiers) unconditionally ignores
+            # PYTHONPATH, so extra_path can't be delivered via env --
+            # a tiny bootstrap script inserts it directly instead,
+            # then hands off to the student's own file exactly as
+            # runpy.run_path would. sys.dont_write_bytecode is set
+            # here, not via a -B argv flag, since the frozen tier's
+            # --pblearn-internal-run sentinel requires exactly 3
+            # argv entries and a flag would break that.
+            bootstrap_lines = ["import sys, runpy"]
+            if not _extra_path_writable(extra_path):
+                bootstrap_lines.append("sys.dont_write_bytecode = True")
+            bootstrap_lines.append("sys.path[0:0] = %r" % extra_path)
+            bootstrap_lines.append(
+                "runpy.run_path(%r, run_name='__main__')" % p
+            )
+            bootstrap = os.path.join(d, "_bootstrap.py")
+            with open(bootstrap, "w", encoding="utf-8") as f:
+                f.write("\n".join(bootstrap_lines) + "\n")
+            cmd = argv_prefix + [bootstrap]
         else:
-            cmd = [sys.executable, "-I", p]
+            cmd = argv_prefix + [p]
 
         try:
             r = subprocess.run(
@@ -131,7 +248,7 @@ def _run_python(source, stdin=""):
         return "ok", r.stdout, r.stderr
 
 
-def _run_java(source, stdin=""):
+def _run_java(source, stdin="", rc_source=None):
     """Compile and run Java source in a fresh directory.
 
     The source's top-level public class must be named ``Main`` --
@@ -143,19 +260,42 @@ def _run_java(source, stdin=""):
 
     Returns (outcome, stdout, stderr); outcome is "ok", "timeout",
     "error" (a nonzero exit at runtime) or "compile_error".
+    ``rc_source`` resolves ``javac``/``java`` and any configured
+    ``extra_path`` -- see :func:`_resolve_java_bin` and
+    wiki/decisions/grading-toolchain-resolution.md. A classpath entry
+    doubles as an implicit sourcepath (confirmed directly), so an
+    ``extra_path`` directory of raw, uncompiled ``.java`` source works
+    the same as one of pre-compiled ``.class``/``.jar`` files.
 
     Raises GradingUnavailableError if ``javac``/``java`` aren't on
     PATH -- see that class's docstring for why this is raised rather
     than returned as an ordinary wrong-answer outcome.
     """
+    toolchain = _toolchain_for("java", rc_source)
+    extra_path = toolchain["extra_path"]
+    redirect_compile_output = extra_path and not _extra_path_writable(
+        extra_path
+    )
+
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "Main.java")
         with open(p, "w", encoding="utf-8") as f:
             f.write(source)
 
+        cp = os.pathsep.join([d] + extra_path)
+        compile_cmd = [_resolve_java_bin("javac", rc_source)]
+        if redirect_compile_output:
+            # extra_path isn't writable -- javac would otherwise write
+            # a discovered source file's .class back next to it.
+            # Redirecting *all* output (including Main.class) to d
+            # (always writable) is simpler than redirecting only the
+            # discovered files, and has no other effect.
+            compile_cmd += ["-d", d]
+        compile_cmd += ["-cp", cp, "Main.java"]
+
         try:
             c = subprocess.run(
-                [bundled_bin("jre/bin", "javac"), "Main.java"],
+                compile_cmd,
                 capture_output=True,
                 text=True,
                 timeout=JAVA_COMPILE_TIMEOUT,
@@ -178,7 +318,7 @@ def _run_java(source, stdin=""):
 
         try:
             r = subprocess.run(
-                [bundled_bin("jre/bin", "java"), "-cp", d, "Main"],
+                [_resolve_java_bin("java", rc_source), "-cp", cp, "Main"],
                 input=stdin,
                 capture_output=True,
                 text=True,
@@ -225,7 +365,7 @@ def _wrap_java_tests(tests_body):
     return _JAVA_TESTS_TEMPLATE % indented
 
 
-def _run_java_tests_plain_main(source, tests_body):
+def _run_java_tests_plain_main(source, tests_body, rc_source=None):
     """The ``("java", "plain-main")`` test-framework runner.
 
     Compiles the student's ``source`` as ``Main.java`` alongside a
@@ -248,20 +388,30 @@ def _run_java_tests_plain_main(source, tests_body):
 
     Returns (outcome, stdout, stderr), same vocabulary as
     :func:`_run_java`. Raises GradingUnavailableError the same way.
+    ``rc_source`` resolves the toolchain exactly as :func:`_run_java`
+    does -- see that function's own docstring.
     """
+    toolchain = _toolchain_for("java", rc_source)
+    extra_path = toolchain["extra_path"]
+    redirect_compile_output = extra_path and not _extra_path_writable(
+        extra_path
+    )
+
     with tempfile.TemporaryDirectory() as d:
         with open(os.path.join(d, "Main.java"), "w", encoding="utf-8") as f:
             f.write(source)
         with open(os.path.join(d, "Tests.java"), "w", encoding="utf-8") as f:
             f.write(_wrap_java_tests(tests_body))
 
+        cp = os.pathsep.join([d] + extra_path)
+        compile_cmd = [_resolve_java_bin("javac", rc_source)]
+        if redirect_compile_output:
+            compile_cmd += ["-d", d]
+        compile_cmd += ["-cp", cp, "Main.java", "Tests.java"]
+
         try:
             c = subprocess.run(
-                [
-                    bundled_bin("jre/bin", "javac"),
-                    "Main.java",
-                    "Tests.java",
-                ],
+                compile_cmd,
                 capture_output=True,
                 text=True,
                 timeout=JAVA_COMPILE_TIMEOUT,
@@ -284,7 +434,13 @@ def _run_java_tests_plain_main(source, tests_body):
 
         try:
             r = subprocess.run(
-                [bundled_bin("jre/bin", "java"), "-ea", "-cp", d, "Tests"],
+                [
+                    _resolve_java_bin("java", rc_source),
+                    "-ea",
+                    "-cp",
+                    cp,
+                    "Tests",
+                ],
                 capture_output=True,
                 text=True,
                 timeout=JAVA_RUN_TIMEOUT,
@@ -369,7 +525,7 @@ def _failure_feedback(outcome, err, practice_mode, error_extractor):
     return False, error_extractor(err) if practice_mode else ""
 
 
-def grade_code(q, source, practice_mode=False):
+def grade_code(q, source, practice_mode=False, rc_source=None):
     """Run student code in a separate process (no sandbox beyond that).
 
     Dispatches on ``q.language`` (default ``"python"``) to one of
@@ -378,6 +534,11 @@ def grade_code(q, source, practice_mode=False):
     GradingUnavailableError (Java only, for now) if that language's
     toolchain isn't installed; callers must catch this separately,
     see that class's docstring.
+
+    ``rc_source`` (a :class:`pblearn.store.Store`'s own
+    ``rc_source``, left unset by direct/test callers with no home
+    context) resolves which interpreter/compiler actually grades this
+    -- see wiki/decisions/grading-toolchain-resolution.md.
 
     A question needs at least one of a ``tests`` or an ``expected``
     block (enforced at parse time, see ``question.py``); if it has
@@ -464,7 +625,7 @@ def grade_code(q, source, practice_mode=False):
             combined = combined + "\n\n" + q.blocks["tests"]
 
         outcome, out, err = _RUNNERS["python"](
-            combined, q.blocks.get("stdin", "")
+            combined, q.blocks.get("stdin", ""), rc_source=rc_source
         )
         if outcome != "ok":
             return _failure_feedback(
@@ -474,7 +635,9 @@ def grade_code(q, source, practice_mode=False):
         out = ""
         if "tests" in q.blocks:
             runner = _TEST_RUNNERS[(q.language, q.test_framework)]
-            outcome, _, err = runner(source, q.blocks["tests"])
+            outcome, _, err = runner(
+                source, q.blocks["tests"], rc_source=rc_source
+            )
             if outcome != "ok":
                 return _failure_feedback(
                     outcome, err, practice_mode, error_extractor
@@ -482,7 +645,7 @@ def grade_code(q, source, practice_mode=False):
 
         if "expected" in q.blocks:
             outcome, out, err = _RUNNERS[q.language](
-                source, q.blocks.get("stdin", "")
+                source, q.blocks.get("stdin", ""), rc_source=rc_source
             )
             if outcome != "ok":
                 return _failure_feedback(

@@ -187,6 +187,50 @@ def rc_code_handwritten(home):
     return result
 
 
+def rc_grading_toolchain(home):
+    """``{language: {"interpreter": str|None, "extra_path": [dir,
+    ...]}}`` from every ``grading.<language>.interpreter``/
+    ``grading.<language>.extra_path`` key, or ``{}`` if none are set.
+
+    ``interpreter`` overrides which interpreter/compiler grades a
+    ``code``/``code_handwritten`` question in that language -- an
+    interpreter executable path for Python, a JDK/JRE home directory
+    (its own ``bin/java``/``bin/javac``) for Java, the same way
+    ``JAVA_HOME`` conventionally works, so one setting covers both.
+    ``extra_path`` is a comma-separated directory list, the same
+    convention ``rc_module_paths`` already uses -- extra module/class
+    search directories layered on top of whichever interpreter ends
+    up running, regardless of which one that is (see
+    :mod:`pblearn.grading`'s toolchain-resolution functions and
+    wiki/decisions/grading-toolchain-resolution.md for the full
+    precedence and why this is safe unconditionally, unlike the
+    interpreter override itself).
+    """
+    prefix = "grading."
+    result = {}
+
+    for key, value in _settings_for(home).items():
+        if not key.startswith(prefix):
+            continue
+
+        rest = key[len(prefix) :]
+        language, sep, field = rest.partition(".")
+        if not sep or field not in ("interpreter", "extra_path"):
+            continue
+
+        entry = result.setdefault(
+            language, {"interpreter": None, "extra_path": []}
+        )
+        if field == "interpreter":
+            entry["interpreter"] = value.strip()
+        else:
+            entry["extra_path"] = [
+                p.strip() for p in value.split(",") if p.strip()
+            ]
+
+    return result
+
+
 def rc_int(home, key, default):
     """An integer .pblearnrc setting, or ``default`` if unset.
 

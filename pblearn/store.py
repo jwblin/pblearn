@@ -46,9 +46,16 @@ class Store:
         password-locked clone's encrypted ``progress.json`` instead of
         a plain one; the default ``None`` preserves today's plain-JSON
         behavior exactly, so every existing caller is unaffected.
+
+        The resolved ``rc_source`` is also kept as ``self.rc_source``,
+        so a later caller (:func:`pblearn.grading.grade_code`, for its
+        own toolchain-resolution settings) can reuse the exact same
+        "home path or locked clone's frozen dict" value this method
+        already resolved, instead of re-deriving it.
         """
         self.home = home
         rc_source = home if rc_source is None else rc_source
+        self.rc_source = rc_source
         self.struggle_threshold = (
             struggle_threshold
             if struggle_threshold is not None

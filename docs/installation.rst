@@ -1,0 +1,99 @@
+Installation
+============
+
+There are two genuinely different ways to run pblearn, and most of
+this page is about how they differ for dependencies — what a
+question can actually import/use when it's auto-graded.
+
+Packaged binaries vs. running from source
+------------------------------------------
+
+**Packaged binaries** ("frozen") are the double-click `.app`/`.exe`/
+Linux builds described in `README.md
+<https://github.com/jwblin/pblearn>`_'s "Download packaged binaries"
+and "Installing" sections. Everything pblearn needs — a Python
+runtime, a minimal Java runtime, Tesseract OCR — is bundled inside,
+so a student needs nothing else installed at all. Technically,
+``sys.frozen`` is true inside a PyInstaller build; every "frozen"
+distinction below is really just this one flag.
+
+**Running from source** ("unfrozen") means cloning the repository and
+running ``python3 -m pblearn`` yourself, as :doc:`quickstart`
+describes — you supply the Python interpreter (and whatever it has
+installed), stdlib-only for pblearn's own core.
+
+Which one you're using matters most for ``code``/``code_handwritten``
+questions (see :ref:`the code-type section <code-languages>` in
+:doc:`questions/format`): *which* interpreter/compiler actually
+grades a submission, and what that interpreter/compiler can import,
+depends on it — see `Which interpreter/compiler grades a question`_
+below.
+
+Dependencies by feature
+------------------------
+
+Nothing beyond pblearn's stdlib-only core is needed for ordinary use
+(auto-graded ``mc``/``short``/``code`` questions, handwritten work,
+goals and plans). Extra dependencies are needed only for specific
+features, and only when running from source — a packaged binary
+already bundles all of them:
+
+* The GUI (``python3 -m pblearn gui``) needs ``pywebview``.
+* ``code_handwritten`` questions (OCR'ing a photo of handwritten
+  code) need ``pytesseract`` and Tesseract OCR itself.
+* Minting password-locked clones (:doc:`locked-clones`) needs
+  ``cryptography``, plus ``qrcode``/``Pillow`` for certificate
+  images.
+* Batch-verifying certificates from the GUI and exporting the
+  results as a spreadsheet needs ``openpyxl`` on top of that.
+
+.. _grading-toolchain:
+
+Which interpreter/compiler grades a question
+-----------------------------------------------
+
+A ``code``/``code_handwritten`` question's ``language`` (``python``
+by default, or ``java``; see :ref:`the code-type section
+<code-languages>` in :doc:`questions/format`) is graded by
+running an interpreter or a compiler in a separate process. *Which*
+one, and what it can additionally import beyond its own standard
+library, is configurable, with this precedence:
+
+**Packaged binary (frozen):**
+
+* **Python**: (1) ``grading.python.interpreter`` in
+  :ref:`.pblearnrc <pblearnrc>`, if set; (2) a real ``python3``/
+  ``python`` discovered on ``PATH``, if your machine happens to have
+  one installed; (3) otherwise, the Python bundled inside the binary
+  itself — stdlib plus ``numpy``/``matplotlib`` only, nothing else.
+* **Java**, and any future compiled/interpreted language: (1)
+  ``grading.java.interpreter`` (a JDK/JRE home directory, the same
+  way ``JAVA_HOME`` conventionally works — one setting covers both
+  ``javac`` and ``java``), if set; (2) discovered on ``PATH``; (3)
+  otherwise, the JRE bundled inside the binary — a minimal one
+  (``java.base``/``jdk.compiler`` modules only), missing parts of a
+  typical JDK's standard library (for example ``java.desktop``/
+  AWT-Swing, ``java.sql``, ``java.xml``).
+
+**Running from source (unfrozen):**
+
+* **Python**: always whichever interpreter you ran ``python3 -m
+  pblearn`` with, unconditionally — there's no fallback case for
+  "the interpreter already running pblearn," so ``.pblearnrc`` and
+  ``PATH`` never actually come into play for *this* choice.
+* **Java**, and any future language: (1) ``grading.java.interpreter``
+  in ``.pblearnrc``, if set; (2) otherwise, a bare ``PATH`` lookup
+  (pblearn's long-standing default).
+
+Separately, **extra library/module search directories**
+(``grading.<language>.extra_path`` in ``.pblearnrc``, a comma-
+separated directory list) layer on top of whichever interpreter/
+compiler the precedence above picked, in every mode including
+Python's always-wins case when running from source. This is safe
+regardless of which interpreter ends up running, unlike overriding
+the interpreter itself: a directory of pure ``.py`` source files (or
+``.java``/pre-compiled ``.class``/``.jar`` files for Java) has no
+compiled-extension compatibility concern the way mixing two
+different Python builds' installed packages would. See
+:ref:`pblearnrc`'s own entries for ``grading.<language>.interpreter``/
+``.extra_path`` for the exact setting syntax.

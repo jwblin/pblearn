@@ -267,7 +267,10 @@ def attempt(q, lib, store, io):
 
         try:
             ok, fb = grading.grade_code(
-                q, source, practice_mode=lib.practice_mode
+                q,
+                source,
+                practice_mode=lib.practice_mode,
+                rc_source=store.rc_source,
             )
         except grading.GradingUnavailableError as e:
             io.say(str(e))
@@ -424,7 +427,12 @@ def _code_handwritten(q, lib, store, io):
         return "none"
 
     try:
-        ok, fb = grading.grade_code(q, edited, practice_mode=lib.practice_mode)
+        ok, fb = grading.grade_code(
+            q,
+            edited,
+            practice_mode=lib.practice_mode,
+            rc_source=store.rc_source,
+        )
     except grading.GradingUnavailableError as e:
         io.say(str(e))
         return "none"

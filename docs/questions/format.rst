@@ -164,6 +164,12 @@ Question types
    **no attempt is recorded** — a missing JDK is an environment
    problem, not a wrong answer.
 
+   *Which* interpreter/compiler actually grades a question (and what
+   it can additionally import beyond its own standard library) is
+   configurable, and differs between a packaged binary and running
+   from source — see :ref:`grading-toolchain` in :doc:`../installation`
+   for the full precedence.
+
 ``handwritten``
    No auto-grading. An optional ``solution`` block is shown after submission
    when ``self_grade`` is true.

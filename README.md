@@ -42,6 +42,9 @@ That's it — the GUI opens directly, with no terminal or setup step.
 folder, for anyone who specifically wants terminal/scripting access,
 but it's never required.)
 
+See https://jwblin.github.io/pblearn/installation.html for more
+detail on the installation process and dependencies.
+
 ## Key features
 
 - **Scaffolding across sources**: questions declare concepts they
