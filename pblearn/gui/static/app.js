@@ -347,10 +347,12 @@
        type; code/mc/short are rendered quite differently (an open
        text area vs. a fixed set of choices vs. a single line).
        code_handwritten reuses the same textarea as code -- it's just
-       populated by an OCR upload instead of starter text. */
+       populated by an OCR upload instead of starter text. math_expr
+       reuses the same single-line box as short -- the student can
+       type either sympy or LaTeX syntax, so no dedicated widget. */
     textarea.hidden = type !== "code" && type !== "code_handwritten";
     mcChoices.hidden = type !== "mc";
-    shortInput.hidden = type !== "short";
+    shortInput.hidden = type !== "short" && type !== "math_expr";
     uploadBtn.hidden = type !== "code_handwritten";
   }
 
@@ -513,7 +515,7 @@
           );
         })
         .join("");
-    } else if (q.type === "short") {
+    } else if (q.type === "short" || q.type === "math_expr") {
       shortInput.value = "";
     }
   }
@@ -527,7 +529,7 @@
       var picked = mcChoices.querySelector("input:checked");
       return picked ? picked.value : "";
     }
-    if (current.type === "short") {
+    if (current.type === "short" || current.type === "math_expr") {
       return shortInput.value;
     }
     return ""; // handwritten: submit() rejects this itself

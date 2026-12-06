@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
-TYPES = ("mc", "short", "code", "handwritten", "code_handwritten")
+TYPES = ("mc", "short", "code", "handwritten", "code_handwritten", "math_expr")
 LANGUAGES = ("python", "java")  # valid `language:` values for code types
 # Valid `test_framework:` values for a `tests` block, per language --
 # the first entry is that language's default. A pluggable dimension
@@ -53,6 +53,10 @@ class Question:
     block is interpreted for that language -- always resolved to a
     concrete value (never ``""``) once parsed, defaulting per
     ``language`` via ``TEST_FRAMEWORKS``.
+    ``math_expr`` reuses ``answer`` the same way ``short`` does, but
+    as one or more acceptable canonical answers (sympy or LaTeX
+    syntax) checked by symbolic equivalence rather than string match
+    -- see :func:`pblearn.grading.grade_math_expr`.
     """
 
     id: str
@@ -209,6 +213,8 @@ def parse_question(
         raise QuestionError("%s: mc supports at most 26 choices" % path)
     if qtype == "short" and not q.answer:
         raise QuestionError("%s: short needs answer" % path)
+    if qtype == "math_expr" and not q.answer:
+        raise QuestionError("%s: math_expr needs answer" % path)
 
     if qtype in ("code", "code_handwritten") and not (
         "tests" in blocks or "expected" in blocks

@@ -3870,6 +3870,57 @@ class T(unittest.TestCase):
         self.assertEqual(self.store.attempts(q.id), [])
         self.assertIn("no JDK", io.out[-1])
 
+    def _math_expr_lib(self):
+        """Build a library with one standalone math_expr question, no
+        prerequisites.
+        """
+        lib = Library()
+        q = parse_question(
+            "---\nid: q1\ntype: math_expr\nanswer:\n  - 2*x + 4\n"
+            "---\nSimplify.\n"
+        )
+        lib.questions[q.id] = q
+
+        return lib
+
+    def test_session_attempt_math_expr_end_to_end(self):
+        """attempt() dispatches math_expr through the single-line
+        Answer prompt (like short) to grade_math_expr, and records
+        the result the same way every other type does.
+        """
+        lib = self._math_expr_lib()
+        io = ScriptIO(["2*(x + 2)"])
+
+        result = attempt(lib.questions["q1"], lib, self.store, io)
+
+        self.assertEqual(result, "correct")
+        self.assertEqual(self.store.streak("q1"), 1)
+
+    def test_session_attempt_math_expr_unavailable_sympy_records_nothing(
+        self,
+    ):
+        """A resolved interpreter with no sympy installed (simulated)
+        is reported and records no attempt -- same non-recording
+        shape as a missing JDK.
+        """
+        from unittest import mock
+
+        from pblearn import grading
+
+        lib = self._math_expr_lib()
+        io = ScriptIO(["2*(x + 2)"])
+
+        with mock.patch.object(
+            grading,
+            "grade_math_expr",
+            side_effect=grading.GradingUnavailableError("no sympy"),
+        ):
+            result = attempt(lib.questions["q1"], lib, self.store, io)
+
+        self.assertEqual(result, "none")
+        self.assertEqual(self.store.attempts("q1"), [])
+        self.assertIn("no sympy", io.out[-1])
+
     def test_timeout_proficiency_mode_is_silent(self):
         """Infinite loops are stopped either way, but proficiency
         mode (the default) withholds even the timeout's own message
@@ -4513,6 +4564,210 @@ class T(unittest.TestCase):
 
         self.assertTrue(ok, fb)
 
+    def _math_expr_question(self, answers, prompt="Simplify."):
+        """A math_expr question with the given list of acceptable
+        canonical answers, for grade_math_expr tests.
+        """
+        ans_lines = "\n".join("  - %s" % a for a in answers)
+        return parse_question(
+            "---\nid: x\ntype: math_expr\nteaches: y\nanswer:\n%s\n"
+            "---\n%s\n" % (ans_lines, prompt)
+        )
+
+    def test_math_expr_sympy_syntax_equivalent(self):
+        """An unsimplified but equivalent sympy-syntax answer
+        ("2(x+2)" for canonical "2x+4") is correct -- the whole point
+        of symbolic equivalence over string matching.
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["2*x + 4"])
+
+        ok, fb = grading.grade_math_expr(q, "2*(x + 2)")
+
+        self.assertTrue(ok, fb)
+
+    def test_math_expr_sympy_syntax_mismatch(self):
+        """A genuinely wrong answer is reported as such, with a
+        generic (not equation-leaking) message in practice mode.
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["2*x + 4"])
+
+        ok, fb = grading.grade_math_expr(q, "2*x + 5", practice_mode=True)
+
+        self.assertFalse(ok)
+        self.assertEqual(fb, "Not equivalent to the expected answer.")
+
+    def test_math_expr_latex_input_equivalent(self):
+        """Real LaTeX input (backslash commands, \\left/\\right
+        delimiters) is parsed and checked the same way as plain
+        sympy syntax -- confirmed directly during planning that
+        sympy's own LaTeX parser handles this once
+        antlr4-python3-runtime is installed.
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["x**2 + 2*x + 1"])
+
+        ok, fb = grading.grade_math_expr(q, r"\left(x+1\right)^{2}")
+
+        self.assertTrue(ok, fb)
+
+    def test_math_expr_unparseable_answer(self):
+        """Garbage input is a parse error, not a crash -- the
+        practice-mode message names only the exception class, never
+        its message (same discipline as grade_code's error
+        feedback). "@@@###", not e.g. "2 + + + *" -- confirmed
+        directly that sympy's LaTeX parser is lenient enough to
+        error-recover a trailing "*" chain into just "2", so this
+        needs input that fails *both* parsers to actually exercise
+        the parse-error path rather than a quiet LaTeX fallback.
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["2*x + 4"])
+
+        ok, fb = grading.grade_math_expr(q, "@@@###", practice_mode=True)
+
+        self.assertFalse(ok)
+        self.assertIn("Could not parse", fb)
+        self.assertNotIn("@@@###", fb)
+
+    def test_math_expr_multiple_answers_matches_any(self):
+        """A question with more than one non-equivalent correct
+        answer (e.g. "give a root of x^2-5x+6=0": 2 or 3) accepts a
+        match against any entry in answer:, not just the first.
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["2", "3"])
+
+        ok, fb = grading.grade_math_expr(q, "3")
+
+        self.assertTrue(ok, fb)
+
+    def test_math_expr_equation_vs_equation(self):
+        """A canonical equation ("2x+3=9") matches a student's
+        equivalent equation ("x=3") by comparing solution sets, not
+        by comparing the two equations' own syntax.
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["2*x + 3 = 9"])
+
+        ok, fb = grading.grade_math_expr(q, "x = 3")
+        self.assertTrue(ok, fb)
+
+        ok, fb = grading.grade_math_expr(q, "x = 4", practice_mode=True)
+        self.assertFalse(ok)
+
+    def test_math_expr_equation_vs_bare_value(self):
+        """A canonical equation also matches a bare value that
+        satisfies it, without the student needing to restate the
+        variable -- "3" alone answers "2x+3=9" the same as "x=3".
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["2*x + 3 = 9"])
+
+        ok, fb = grading.grade_math_expr(q, "3")
+
+        self.assertTrue(ok, fb)
+
+    def test_math_expr_unavailable_sympy_raises(self):
+        """A resolved interpreter with no sympy installed is an
+        environment problem, not a wrong answer -- same
+        GradingUnavailableError shape as a missing JDK, detected
+        from the subprocess's own stdout rather than assumed.
+        """
+        from unittest import mock
+
+        from pblearn import grading
+
+        q = self._math_expr_question(["2*x + 4"])
+
+        with mock.patch.object(
+            grading.subprocess,
+            "run",
+            return_value=mock.Mock(stdout="GRADING_UNAVAILABLE\n"),
+        ):
+            with self.assertRaises(grading.GradingUnavailableError):
+                grading.grade_math_expr(q, "2*x + 4")
+
+    def test_math_expr_code_injection_attempt_never_marked_correct(self):
+        """The load-bearing regression test for
+        wiki/decisions/math-expression-grading.md: a dunder-chain/
+        __import__ exploit string, submitted as the student's
+        response, is never marked correct -- confirmed directly, not
+        assumed, since this is exactly the shape of attack the design
+        doc exists to call out.
+
+        This does NOT assert that the exploit does no OS-level
+        damage -- it demonstrably can (see
+        test_math_expr_code_injection_side_effect_is_not_prevented
+        right below), the same accepted risk tier as `code`
+        questions already carry. What subprocess isolation actually
+        buys, and what this test actually pins, is narrower but still
+        real: the grading *verdict* can't be gamed by code that runs
+        during parsing, and nothing here ever touches the parent
+        pblearn process's own live objects or progress file.
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["2*x + 4"])
+
+        for exploit in (
+            '__import__("os").system("echo PWNED")',
+            "().__class__.__bases__[0].__subclasses__()",
+        ):
+            ok, fb = grading.grade_math_expr(q, exploit, practice_mode=True)
+            self.assertFalse(ok, "exploit was marked correct: %r" % exploit)
+
+    def test_math_expr_code_injection_side_effect_is_not_prevented(self):
+        """Documents, rather than hides, a real finding from planning:
+        sympy's parse_expr runs on untrusted text with Python's own
+        eval() and no restricted namespace (a restricted one was
+        tried and found incomplete -- a dunder-chain object-graph
+        walk still escapes it -- so grading.py doesn't bother with
+        one at all, relying on subprocess isolation instead). A
+        canary file that an __import__-based exploit tries to create
+        really does get created, on the real filesystem, from inside
+        the short-lived grading subprocess.
+
+        This is the exact same risk tier README.md's "Known prototype
+        limits" already discloses for `code` questions ("runs in a
+        plain subprocess with a timeout, not a real sandbox") --
+        math_expr answers get the identical caveat, not a worse one
+        and not a false guarantee of a better one. See
+        wiki/decisions/math-expression-grading.md for the full
+        reasoning this test exists to keep honest.
+        """
+        from pblearn import grading
+
+        q = self._math_expr_question(["2*x + 4"])
+        canary_dir = tempfile.mkdtemp()
+        canary = os.path.join(canary_dir, "canary.txt")
+
+        ok, fb = grading.grade_math_expr(
+            q,
+            '__import__("os").system("echo PWNED > %s")' % canary,
+            practice_mode=True,
+        )
+
+        self.assertFalse(ok)
+        self.assertTrue(
+            os.path.exists(canary),
+            "expected the known, documented limitation (OS-level "
+            "side effects from inside the grading subprocess are "
+            "not prevented) -- if this now fails, subprocess "
+            "isolation has started containing more than it used to, "
+            "and wiki/decisions/math-expression-grading.md's "
+            "security framing should be revisited (good news, but "
+            "update the docs rather than just deleting this test).",
+        )
+
     def test_handwritten_flow(self):
         """Handwritten work is pending until reviewed; self-graded work records
         at once.
@@ -4696,6 +4951,52 @@ class T(unittest.TestCase):
         self.assertFalse(result["correct"])
         self.assertIn("no JDK", result["feedback"])
         self.assertEqual(self.store.attempts("java.hello"), [])
+
+    def test_gui_bridge_submit_math_expr_end_to_end(self):
+        """submit() dispatches math_expr through the generic
+        _GRADERS[qtype] path (unlike code_handwritten, which has its
+        own branch) straight to grade_math_expr.
+        """
+        self.store.data["goals"] = ["q1"]
+        api = Api(self._math_expr_lib(), self.store)
+
+        result = api.submit("q1", "2*(x + 2)")
+
+        self.assertTrue(result["correct"])
+        self.assertEqual(self.store.streak("q1"), 1)
+
+    def test_gui_bridge_submit_math_expr_unavailable_sympy_records_nothing(
+        self,
+    ):
+        """A resolved interpreter with no sympy installed (simulated)
+        is reported without ever calling store.record -- same
+        non-recording shape as a missing JDK.
+        """
+        from unittest import mock
+
+        from pblearn import grading
+        from pblearn.gui import bridge
+
+        self.store.data["goals"] = ["q1"]
+        api = Api(self._math_expr_lib(), self.store)
+
+        # _GRADERS["math_expr"] is bound to grading.grade_math_expr
+        # once at import time, so patching grading.grade_math_expr
+        # itself wouldn't reach it -- patch the dict entry submit()
+        # actually uses, same as the Java-equivalent test above.
+        with mock.patch.dict(
+            bridge._GRADERS,
+            {
+                "math_expr": mock.Mock(
+                    side_effect=grading.GradingUnavailableError("no sympy")
+                )
+            },
+        ):
+            result = api.submit("q1", "2*(x + 2)")
+
+        self.assertFalse(result["correct"])
+        self.assertIn("no sympy", result["feedback"])
+        self.assertEqual(self.store.attempts("q1"), [])
 
     def test_gui_bridge_code_handwritten_ids_payload_and_submit(self):
         """With py.print's id in lib.code_handwritten_ids, its

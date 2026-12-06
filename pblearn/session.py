@@ -255,6 +255,19 @@ def attempt(q, lib, store, io):
             display_q, resp
         )
 
+    elif qtype == "math_expr":
+        resp = io.ask("Answer: ")
+        try:
+            ok, fb = grading.grade_math_expr(
+                display_q,
+                resp,
+                practice_mode=lib.practice_mode,
+                rc_source=store.rc_source,
+            )
+        except grading.GradingUnavailableError as e:
+            io.say(str(e))
+            return "none"
+
     elif qtype == "code":
         path = store.work_path(q.id, q.language)
         if not os.path.exists(path):

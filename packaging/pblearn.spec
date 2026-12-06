@@ -27,10 +27,26 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(SPEC)))
 # actual importable module name, not the PyPI distribution name;
 # confirmed directly, "scikit-learn" silently collects nothing at all
 # (a warning, not an error) rather than failing loudly.
+#
+# sympy/antlr4 need the exact same explicit treatment for a different
+# reason: grading.grade_math_expr's "import sympy" lives inside a
+# *string* (the verification script template it writes to a temp
+# file and runs), not a real import statement anywhere in pblearn's
+# own source -- just as invisible to PyInstaller's static analysis as
+# a student's own "import numpy" is. "antlr4", not
+# "antlr4-python3-runtime" -- same importable-name-vs-PyPI-name split
+# as sklearn/scikit-learn above.
 hiddenimports = []
 collected_datas = []
 collected_binaries = []
-for pkg in ("numpy", "matplotlib", "pandas", "sklearn"):
+for pkg in (
+    "numpy",
+    "matplotlib",
+    "pandas",
+    "sklearn",
+    "sympy",
+    "antlr4",
+):
     datas, binaries, imports = collect_all(pkg)
     collected_datas += datas
     collected_binaries += binaries

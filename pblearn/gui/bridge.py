@@ -52,6 +52,7 @@ _GRADERS = {
     "mc": grading.grade_mc,
     "short": grading.grade_short,
     "code": grading.grade_code,
+    "math_expr": grading.grade_math_expr,
 }
 
 

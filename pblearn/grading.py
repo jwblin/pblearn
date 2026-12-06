@@ -663,3 +663,185 @@ def grade_code(q, source, practice_mode=False, rc_source=None):
             )
 
     return True, ""
+
+
+_MATH_EXPR_SCRIPT_BODY = '''\
+def _parse(s):
+    """Try sympy's own syntax first (handles "2x", "x^2", "sqrt(x)"
+    via the implicit-multiplication/caret transformations -- no
+    LaTeX needed for ordinary input), then LaTeX as a fallback --
+    real LaTeX (backslashes, \\\\frac{}) essentially never parses as
+    valid sympy syntax by accident, so chaining the two is safe.
+    Raises the sympy-syntax attempt's own exception if both fail,
+    since that's usually the more informative one for plain typos.
+    """
+    import sympy
+    from sympy.parsing.sympy_parser import (
+        parse_expr,
+        standard_transformations,
+        implicit_multiplication_application,
+        convert_xor,
+    )
+
+    transformations = standard_transformations + (
+        implicit_multiplication_application,
+        convert_xor,
+    )
+    try:
+        return parse_expr(s, transformations=transformations)
+    except Exception as sympy_exc:
+        try:
+            from sympy.parsing.latex import parse_latex
+
+            return parse_latex(s)
+        except Exception:
+            raise sympy_exc
+
+
+def _equivalent(student, canonical):
+    """Whether student's parsed answer matches canonical: for an
+    equation, by comparing solved solution sets (a bare value from
+    the student is checked for membership in that set, so "3" matches
+    a canonical "x = 3" without the student needing to restate the
+    variable); for a plain expression, by symbolic equivalence
+    (``simplify(student - canonical) == 0``). A type mismatch (one
+    side an equation, the other not) is never equivalent.
+    """
+    import sympy
+
+    if isinstance(canonical, sympy.Eq):
+        solutions = sympy.solve(canonical)
+        if isinstance(student, sympy.Eq):
+            return set(sympy.solve(student)) == set(solutions)
+        return student in solutions
+
+    if isinstance(student, sympy.Eq):
+        return False
+
+    return sympy.simplify(student - canonical) == 0
+
+
+def main():
+    """Print exactly one of GRADING_UNAVAILABLE / OK / MISMATCH /
+    PARSE_ERROR:<exception class name> -- read back by
+    grade_math_expr(), the only caller. RESPONSE/CANONICAL_ANSWERS
+    are baked in above this template as repr()-escaped literals, not
+    passed via argv/env, so this script's own source never embeds
+    untrusted text anywhere but inside a string literal.
+    """
+    try:
+        import sympy  # noqa: F401
+    except ImportError:
+        print("GRADING_UNAVAILABLE")
+        return
+
+    try:
+        student = _parse(RESPONSE)
+    except Exception as e:
+        print("PARSE_ERROR:" + type(e).__name__)
+        return
+
+    for raw in CANONICAL_ANSWERS:
+        try:
+            canonical = _parse(raw)
+        except Exception as e:
+            print("PARSE_ERROR:" + type(e).__name__)
+            return
+
+        if _equivalent(student, canonical):
+            print("OK")
+            return
+
+    print("MISMATCH")
+
+
+main()
+'''
+
+
+def grade_math_expr(q, response, practice_mode=False, rc_source=None):
+    """Grade a ``math_expr`` answer by symbolic equivalence, not
+    string matching -- "2x+4"/"4+2x"/"2(x+2)" are all the same
+    correct answer. Returns ``(correct, feedback)``, the same shape
+    as every other grader.
+
+    Student input may be either plain, calculator-ish syntax
+    (``2x + 4``, ``x^2``, ``sqrt(x)``) or real LaTeX (``\\\\frac{1}{2}x``)
+    -- see ``_MATH_EXPR_SCRIPT_BODY``'s ``_parse()`` for how both are
+    tried. ``q.answer`` (reused from ``short``'s own field) is one or
+    more acceptable canonical answers in the same syntax; a match
+    against *any* one of them counts as correct, since some questions
+    have more than one non-equivalent correct answer (e.g. "give a
+    root of x^2-5x+6=0": 2 or 3).
+
+    This runs the actual sympy parsing/equivalence check in an
+    **isolated subprocess**, via the same :func:`_resolve_python_command`
+    used for student ``code`` -- not a stylistic choice. Confirmed
+    directly (see wiki/decisions/math-expression-grading.md):
+    ``sympy.parsing.sympy_parser.parse_expr`` on untrusted text is not
+    safely sandboxable in-process. Clearing ``__builtins__`` from the
+    parser's namespace stops a direct ``__import__(...)`` attempt, but
+    a dunder-chain object-graph walk
+    (``().__class__.__bases__[0].__subclasses__()``) still escapes it
+    -- a well-known, fundamental limitation of restricted ``eval()``
+    in pure Python, not a denylist gap to patch. Running this
+    in-process (the same process serving the GUI and holding the
+    student's progress file) would be a real regression from today,
+    where nothing evaluates student-authored text in-process at all.
+    Subprocess isolation, with the same ``TIMEOUT`` every other runner
+    already uses, is the same posture :func:`_run_python` already
+    takes for ``code`` questions, applied here for the same reason.
+
+    Raises GradingUnavailableError if sympy isn't installed in the
+    resolved interpreter -- an environment problem, not a wrong
+    answer, same as a missing JDK for Java.
+    """
+    argv_prefix, _ = _resolve_python_command(rc_source)
+
+    with tempfile.TemporaryDirectory() as d:
+        script = os.path.join(d, "_math_expr_check.py")
+        header = "RESPONSE = %r\nCANONICAL_ANSWERS = %r\n\n\n" % (
+            response,
+            list(q.answer),
+        )
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(header + _MATH_EXPR_SCRIPT_BODY)
+
+        try:
+            r = subprocess.run(
+                argv_prefix + [script],
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT,
+                cwd=d,
+            )
+        except subprocess.TimeoutExpired:
+            return False, (
+                "Timed out after %ds" % TIMEOUT if practice_mode else ""
+            )
+
+        out = r.stdout.strip()
+
+        if out == "GRADING_UNAVAILABLE":
+            raise GradingUnavailableError(
+                "math_expr grading requires sympy installed (pip "
+                "install sympy; add antlr4-python3-runtime==4.10 too "
+                "for LaTeX input)."
+            )
+
+        if out == "OK":
+            return True, ""
+
+        if out.startswith("PARSE_ERROR:"):
+            cls = out.split(":", 1)[1]
+            return False, (
+                "Could not parse your answer as a math expression "
+                "(%s). Check your syntax." % cls
+                if practice_mode
+                else ""
+            )
+
+        return (
+            False,
+            "Not equivalent to the expected answer." if practice_mode else "",
+        )
