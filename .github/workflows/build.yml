@@ -123,7 +123,22 @@ jobs:
         run: |
           cd artifacts
           for d in pblearn-*; do
-            zip -r "../${d}-${GITHUB_REF_NAME}.zip" "$d"
+            # -y: store symlinks as symlinks instead of dereferencing
+            # them into duplicate regular files -- the default
+            # without it. Confirmed directly (not assumed) that a
+            # plain `zip -r` on this runner (Linux, zipping a
+            # downloaded macOS .app bundle on behalf of a job that
+            # never touches macOS) silently turns a symlink like
+            # Python.framework's Versions/Current -> 3.11 into a real
+            # duplicate file. That changes the bundle's actual
+            # on-disk content from what PyInstaller's own ad-hoc
+            # macOS codesign step already signed, invalidating the
+            # signature -- Gatekeeper then refuses to open it at all
+            # ("can't be opened", no override, not even the milder
+            # "unidentified developer" prompt), which `xattr` can't
+            # fix since the problem isn't quarantine, it's that the
+            # downloaded bundle no longer matches what was signed.
+            zip -ry "../${d}-${GITHUB_REF_NAME}.zip" "$d"
           done
 
       - name: Create GitHub Release
