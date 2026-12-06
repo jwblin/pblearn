@@ -132,6 +132,54 @@ Question types
    starting with ``re:`` is a regular expression that must match the whole
    response.
 
+.. _math-expr:
+
+``math_expr`` (math expression/equation)
+   Needs ``answer`` -- one or more acceptable canonical answers, in
+   either plain calculator-ish syntax (``2x + 4``, ``x^2``,
+   ``sqrt(x)``) or real LaTeX (``\frac{1}{2}x``). Unlike ``short``,
+   matching is by *symbolic equivalence*, not string comparison: a
+   student's ``2*(x+2)`` matches a canonical ``2x+4`` even though
+   neither string looks like the other. More than one entry means
+   more than one *non-equivalent* correct answer (e.g. "give a root
+   of x^2-5x+6=0": ``2`` or ``3``) -- a match against any one entry
+   counts as correct, not all of them.
+
+   The student types into the same single-line box ``short`` uses, in
+   either syntax -- no per-question flag needed. Grading tries
+   sympy's own syntax first, then falls back to LaTeX; a canonical
+   or student answer written as an equation (``2x + 3 = 9``) is
+   matched by comparing solution sets, so a bare value (``3``) or an
+   equation restating the same solution (``x = 3``) both match it.
+
+   Grading runs sympy in an **isolated subprocess**, through the same
+   interpreter-resolution precedence ``code`` questions use (see
+   :ref:`grading-toolchain` below) -- not a stylistic choice, but a
+   direct response to a real finding: parsing untrusted text with
+   sympy's parser is not safely sandboxable in the same process that
+   serves the GUI and holds the student's progress file. Like
+   ``code``, this is process isolation for reliability, **not** a
+   security sandbox -- see ``wiki/decisions/math-expression-grading.md``
+   in the project repository for the full finding and reasoning
+   (project wiki, not part of these published docs, but linked here
+   since it's load-bearing for how this type is graded).
+
+   Needs ``sympy`` installed in whichever interpreter grading
+   resolves to (``antlr4-python3-runtime==4.10``, an exact pin, too,
+   for the LaTeX fallback) -- see :ref:`grading-toolchain` in
+   :doc:`../installation`. If sympy isn't available there, the
+   question shows a clear message and **no attempt is recorded**,
+   the same environment-problem handling ``code``'s missing-JDK case
+   already gets.
+
+   .. note::
+
+      Checking is by equivalence only, not by *form* -- a "factor
+      this" question would currently accept a correct-but-unfactored
+      answer. There's no structural (e.g. "must be a product of
+      linear factors") check yet; write form-sensitive questions as
+      ``short`` with a regex, or ``code``, until one exists.
+
 .. _code-languages:
 
 ``code``

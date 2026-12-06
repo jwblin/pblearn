@@ -41,6 +41,10 @@ already bundles all of them:
 * The GUI (``python3 -m pblearn gui``) needs ``pywebview``.
 * ``code_handwritten`` questions (OCR'ing a photo of handwritten
   code) need ``pytesseract`` and Tesseract OCR itself.
+* ``math_expr`` questions (see :ref:`the math_expr section <math-expr>`
+  in :doc:`questions/format`) need ``sympy``, plus
+  ``antlr4-python3-runtime==4.10`` — an exact pin, not "latest" — if
+  any student might type LaTeX instead of plain syntax.
 * Minting password-locked clones (:doc:`locked-clones`) needs
   ``cryptography``, plus ``qrcode``/``Pillow`` for certificate
   images.
@@ -50,7 +54,12 @@ already bundles all of them:
 This doesn't cover what a ``code``/``code_handwritten`` question's
 *own* submitted source can import (``numpy``/``matplotlib``/
 ``pandas``/``scikit-learn``, bundled for exactly that) — see
-`Which interpreter/compiler grades a question`_ below.
+`Which interpreter/compiler grades a question`_ below. ``math_expr``
+grading resolves its own interpreter through that exact same
+precedence, since it's "run a short Python program with a timeout"
+too, just a pblearn-authored one instead of a student-authored one
+-- see :ref:`the math_expr section <math-expr>` in
+:doc:`questions/format`.
 
 .. _grading-toolchain:
 
@@ -60,9 +69,13 @@ Which interpreter/compiler grades a question
 A ``code``/``code_handwritten`` question's ``language`` (``python``
 by default, or ``java``; see :ref:`the code-type section
 <code-languages>` in :doc:`questions/format`) is graded by
-running an interpreter or a compiler in a separate process. *Which*
-one, and what it can additionally import beyond its own standard
-library, is configurable, with this precedence:
+running an interpreter or a compiler in a separate process, and a
+``math_expr`` question's answer (:ref:`the math_expr section
+<math-expr>`) is checked by
+running a short, pblearn-authored Python program the same way.
+*Which* interpreter/compiler, and what it can additionally import
+beyond its own standard library, is configurable, with this
+precedence:
 
 **Packaged binary (frozen):**
 
@@ -71,7 +84,11 @@ library, is configurable, with this precedence:
   ``python`` discovered on ``PATH``, if your machine happens to have
   one installed; (3) otherwise, the Python bundled inside the binary
   itself — stdlib plus ``numpy``/``matplotlib``/``pandas``/
-  ``scikit-learn`` only, nothing else.
+  ``scikit-learn``/``sympy``/``antlr4-python3-runtime`` only, nothing
+  else. (``sympy``/``antlr4`` are there for pblearn's own
+  ``math_expr`` grading script, not student content — tier (3) still
+  has to bundle them even though a student's own ``code`` submission
+  has no reason to import either.)
 * **Java**, and any future compiled/interpreted language: (1)
   ``grading.java.interpreter`` (a JDK/JRE home directory, the same
   way ``JAVA_HOME`` conventionally works — one setting covers both

@@ -79,8 +79,9 @@ detail on the installation process and dependencies.
 
 ## Known prototype limits
 
-Code runs in a plain subprocess with a timeout, not a real sandbox.
-OCR exists only for handwritten code, not diagrams or other
+Code (and math-expression answer checking, which also runs in a
+subprocess) runs in a plain subprocess with a timeout, not a real
+sandbox. OCR exists only for handwritten code, not diagrams or other
 handwritten work. There's no paid/remote module fetching and no
 question randomization. The GUI covers everyday practicing and
 plan management; authoring/managing modules and questions, and
