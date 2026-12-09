@@ -46,6 +46,13 @@ That's it — the GUI opens directly, with no terminal or setup step.
 folder, for anyone who specifically wants terminal/scripting access,
 but it's never required.)
 
+If you already have your own Python installed and would rather run
+pblearn directly from the command line using it, instead of a
+packaged binary, you can do that on any OS by downloading the source
+code instead: [pblearn-v0.1.7.zip](https://github.com/jwblin/pblearn/archive/refs/tags/v0.1.7.zip)
+(the "Source code (zip)" asset under
+[Releases](https://github.com/jwblin/pblearn/releases)).
+
 See https://jwblin.github.io/pblearn/installation.html for more
 detail on the installation process and dependencies.
 
