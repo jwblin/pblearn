@@ -16,16 +16,19 @@ Full documentation: https://jwblin.github.io/pblearn/
 
 ## Download packaged binaries
 
-Double-click binaries for v0.1.6 — no Python, Java, or OCR install
+Double-click binaries for v0.1.7 — no Python, Java, or OCR install
 needed; a Java Runtime, Tesseract OCR, and a scientific-computing
 stack (numpy, matplotlib, pandas, scikit-learn) are bundled in.
+(Noticeably larger than before v0.1.7 — `pblearn` and `pblearn-cli`
+no longer share a bundled Python runtime between them, which fixed a
+real launch failure on macOS.)
 
 | OS | Download | Zipped | Unzipped |
 |----|----------|-------:|---------:|
-| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.6.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.6/pblearn-macos-latest-v0.1.6.zip) | 255.8 MB | 439.3 MB |
-| macOS (Intel) | [pblearn-macos-15-intel-v0.1.6.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.6/pblearn-macos-15-intel-v0.1.6.zip) | 267.7 MB | 458.9 MB |
-| Windows | [pblearn-windows-latest-v0.1.6.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.6/pblearn-windows-latest-v0.1.6.zip) | 246.1 MB | 468.3 MB |
-| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.6.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.6/pblearn-ubuntu-22.04-v0.1.6.zip) | 290.1 MB | 603.0 MB |
+| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.7.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.7/pblearn-macos-latest-v0.1.7.zip) | 463.3 MB | 1011.9 MB |
+| macOS (Intel) | [pblearn-macos-15-intel-v0.1.7.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.7/pblearn-macos-15-intel-v0.1.7.zip) | 497.2 MB | 1069.1 MB |
+| Windows | [pblearn-windows-latest-v0.1.7.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.7/pblearn-windows-latest-v0.1.7.zip) | 387.0 MB | 830.7 MB |
+| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.7.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.7/pblearn-ubuntu-22.04-v0.1.7.zip) | 476.7 MB | 1101.6 MB |
 
 All versions: https://github.com/jwblin/pblearn/releases
 
