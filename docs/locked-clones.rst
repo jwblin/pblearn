@@ -173,13 +173,21 @@ produced looking like a real one.
    Certificates are disabled for these clone(s).
    Roster: ./pblearn-roster.json
 
-A clone bundle is a plain directory — the same ``pblearn`` binary
+A clone bundle is a plain directory — the same pblearn install
 every student already has runs it directly, there's nothing to
-compile or build per student:
+compile or build per student. Running from source:
 
 .. code-block:: console
 
    $ python3 -m pblearn --home ./clones/<clone-id> gui
+
+With a packaged binary (see the `Using a clone (student side)`_
+section below for why this has to be the console one, not the
+double-click ``.app``/``.exe``):
+
+.. code-block:: console
+
+   $ ./pblearn-cli --home ./clones/<clone-id> gui
 
 Freezing settings at mint time
 --------------------------------
@@ -234,18 +242,21 @@ The clone bundle isn't the whole story — the student also needs
 pblearn itself already installed, the same as any other pblearn
 user, *before* the bundle is any use to them:
 
-* **pblearn itself**, same version the teacher minted with. There's
-  no distributable per-OS binary yet (that's separate, not-yet-built
-  work — see :doc:`architecture`); for now that means the same source
-  checkout/install every pblearn user already needs, with a Python
-  3.8+ interpreter.
-* **pywebview** — a locked clone is GUI-only, so this one is not
-  optional the way it is for an ordinary, unlocked install.
-* **cryptography** — needed to unlock a clone at all (deriving the
-  key from the password, decrypting ``progress.json``).
-* **qrcode** and **Pillow** — needed only for the rail's
-  "Certificate" button. Everything else works without them; clicking
-  that button without them installed fails.
+* **A packaged binary** (see :doc:`installation`'s "Download
+  packaged binaries") is the easiest path and needs nothing further —
+  ``pywebview``/``cryptography``/``qrcode``/``Pillow`` are all
+  already bundled in, the same as every other dependency a packaged
+  build carries. **Running from source instead** needs the same
+  Python 3.8+ source checkout/install every pblearn user already
+  needs, plus explicitly installing these yourself:
+
+  * **pywebview** — a locked clone is GUI-only, so this one is not
+    optional the way it is for an ordinary, unlocked install.
+  * **cryptography** — needed to unlock a clone at all (deriving the
+    key from the password, decrypting ``progress.json``).
+  * **qrcode** and **Pillow** — needed only for the rail's
+    "Certificate" button. Everything else works without them;
+    clicking that button without them installed fails.
 
 Once that's in place, the bundle itself is what's actually
 distributed. Each ``./clones/<clone-id>/`` directory contains exactly
@@ -312,11 +323,39 @@ Using a clone (student side)
 Opening a clone in the GUI shows a password prompt before anything
 else — except a ``--no-password`` clone (`No-password practice
 clones`_ below), which skips the prompt entirely and opens straight
-to practice:
+to practice. Running from source:
 
 .. code-block:: console
 
    $ python3 -m pblearn --home ./clones/<clone-id> gui
+
+**With a packaged binary, this has to go through the console
+program** (``pblearn-cli``/``pblearn-cli.exe``), using its own
+``gui`` subcommand — not the separate, double-click-only
+``pblearn``/``pblearn.app``/``pblearn.exe``. That one is a
+zero-argument launcher by design (so double-clicking it from
+Finder/Explorer, which can't pass command-line arguments at all,
+still works): it always opens pblearn's default data directory and
+has no way to be pointed anywhere else, including at a clone. Open a
+terminal (Terminal.app on macOS, Command Prompt/PowerShell on
+Windows) in the folder the binaries were unzipped into, then:
+
+macOS/Linux:
+
+.. code-block:: console
+
+   $ ./pblearn-cli --home ./clones/<clone-id> gui
+
+Windows:
+
+.. code-block:: doscon
+
+   > pblearn-cli.exe --home .\clones\<clone-id> gui
+
+Either way this opens the real windowed GUI (the same one
+``pblearn``/``pblearn.app`` shows), just launched from the console
+binary so ``--home`` can actually be given -- it is not a
+console/text-mode session.
 
 Once unlocked, practicing a question works exactly as normal — but
 "Change plan…" and the Settings panel's module search/data
