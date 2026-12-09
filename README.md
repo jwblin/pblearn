@@ -16,16 +16,16 @@ Full documentation: https://jwblin.github.io/pblearn/
 
 ## Download packaged binaries
 
-Double-click binaries for v0.1.5 — no Python, Java, or OCR install
+Double-click binaries for v0.1.6 — no Python, Java, or OCR install
 needed; a Java Runtime, Tesseract OCR, and a scientific-computing
 stack (numpy, matplotlib, pandas, scikit-learn) are bundled in.
 
 | OS | Download | Zipped | Unzipped |
 |----|----------|-------:|---------:|
-| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.5.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.5/pblearn-macos-latest-v0.1.5.zip) | 267.8 MB | 477.6 MB |
-| macOS (Intel) | [pblearn-macos-15-intel-v0.1.5.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.5/pblearn-macos-15-intel-v0.1.5.zip) | 281.4 MB | 499.1 MB |
-| Windows | [pblearn-windows-latest-v0.1.5.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.5/pblearn-windows-latest-v0.1.5.zip) | 245.3 MB | 467.5 MB |
-| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.5.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.5/pblearn-ubuntu-22.04-v0.1.5.zip) | 320.2 MB | 696.8 MB |
+| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.6.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.6/pblearn-macos-latest-v0.1.6.zip) | 255.8 MB | 439.3 MB |
+| macOS (Intel) | [pblearn-macos-15-intel-v0.1.6.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.6/pblearn-macos-15-intel-v0.1.6.zip) | 267.7 MB | 458.9 MB |
+| Windows | [pblearn-windows-latest-v0.1.6.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.6/pblearn-windows-latest-v0.1.6.zip) | 246.1 MB | 468.3 MB |
+| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.6.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.6/pblearn-ubuntu-22.04-v0.1.6.zip) | 290.1 MB | 603.0 MB |
 
 All versions: https://github.com/jwblin/pblearn/releases
 
