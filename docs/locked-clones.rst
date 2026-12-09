@@ -175,19 +175,9 @@ produced looking like a real one.
 
 A clone bundle is a plain directory — the same pblearn install
 every student already has runs it directly, there's nothing to
-compile or build per student. Running from source:
-
-.. code-block:: console
-
-   $ python3 -m pblearn --home ./clones/<clone-id> gui
-
-With a packaged binary (see the `Using a clone (student side)`_
-section below for why this has to be the console one, not the
-double-click ``.app``/``.exe``):
-
-.. code-block:: console
-
-   $ ./pblearn-cli --home ./clones/<clone-id> gui
+compile or build per student. See `Using a clone (student side)`_
+below for how a student actually opens it (the **Open Clone** rail
+button, with no terminal needed at all, is the easiest way).
 
 Freezing settings at mint time
 --------------------------------
@@ -320,25 +310,44 @@ Using a clone (student side)
    general (the window's options, the Plan pane, Settings, and
    everything else not specific to a locked clone) are on that page.
 
-Opening a clone in the GUI shows a password prompt before anything
-else — except a ``--no-password`` clone (`No-password practice
-clones`_ below), which skips the prompt entirely and opens straight
-to practice. Running from source:
+Opening a clone shows a password prompt before anything else —
+except a ``--no-password`` clone (`No-password practice clones`_
+below), which skips the prompt entirely and opens straight to
+practice.
+
+.. _opening-a-clone-in-the-gui:
+
+**The easiest way, and the one to point students at**: double-click
+``pblearn``/``pblearn.app``/``pblearn.exe`` exactly like normal (an
+*ordinary*, not-yet-locked pblearn session), then click **Open
+Clone** on the rail and pick the clone's folder in the dialog that
+opens. The password prompt (or straight to practice, for a
+``--no-password`` clone) appears right after — no terminal, no
+command-line arguments, nothing to type but the password itself.
+This rail button only appears in an ordinary session; once inside a
+clone, there's no way to open another one or go back (the same
+"home is fixed once entered" rule a clone already applies to
+everything else) — exiting and reopening pblearn starts a fresh
+ordinary session again.
+
+Running from source, or scripting it (e.g. launching straight into a
+specific clone without the extra click), both still work the same
+way they always have:
 
 .. code-block:: console
 
    $ python3 -m pblearn --home ./clones/<clone-id> gui
 
-**With a packaged binary, this has to go through the console
-program** (``pblearn-cli``/``pblearn-cli.exe``), using its own
-``gui`` subcommand — not the separate, double-click-only
-``pblearn``/``pblearn.app``/``pblearn.exe``. That one is a
-zero-argument launcher by design (so double-clicking it from
-Finder/Explorer, which can't pass command-line arguments at all,
-still works): it always opens pblearn's default data directory and
-has no way to be pointed anywhere else, including at a clone. Open a
+With a packaged binary this needs the console program
+(``pblearn-cli``/``pblearn-cli.exe``) and its own ``gui``
+subcommand instead — the separate, double-click-only
+``pblearn``/``pblearn.app``/``pblearn.exe`` is a zero-argument
+launcher by design (so double-clicking it from Finder/Explorer,
+which can't pass command-line arguments at all, still works): it
+always opens pblearn's default data directory when launched that
+way, with no argument of its own to point it anywhere else. From a
 terminal (Terminal.app on macOS, Command Prompt/PowerShell on
-Windows) in the folder the binaries were unzipped into, then:
+Windows), in the folder the binaries were unzipped into:
 
 macOS/Linux:
 
@@ -353,8 +362,9 @@ Windows:
    > pblearn-cli.exe --home .\clones\<clone-id> gui
 
 Either way this opens the real windowed GUI (the same one
-``pblearn``/``pblearn.app`` shows), just launched from the console
-binary so ``--home`` can actually be given -- it is not a
+``pblearn``/``pblearn.app`` shows, and the same one the **Open
+Clone** button already opens it into), just launched from the
+console binary so ``--home`` can actually be given -- it is not a
 console/text-mode session.
 
 Once unlocked, practicing a question works exactly as normal — but

@@ -314,13 +314,13 @@ The rail
 --------
 
 The rail along the left edge (collapsible via the hamburger icon at
-its top) always shows, top to bottom: **Mint** (ordinary homes only
-— hidden for a locked clone, the opposite of Certificate below),
-**Certificate** (locked clones only, and not a ``--no-password`` one
-— see :doc:`locked-clones` — hidden otherwise), **Verify**,
-**About**, **Help**, **Settings**,
-**Exit**. Mint, Certificate and Verify are described in their own
-sections below (and "Generating a certificate" in
+its top) always shows, top to bottom: **Mint** and **Open Clone**
+(ordinary homes only — hidden for a locked clone, the opposite of
+Certificate below), **Certificate** (locked clones only, and not a
+``--no-password`` one — see :doc:`locked-clones` — hidden
+otherwise), **Verify**, **About**, **Help**, **Settings**,
+**Exit**. Mint, Open Clone, Certificate and Verify are described in
+their own sections below (and "Generating a certificate" in
 :doc:`locked-clones` for Certificate); About shows pblearn's
 version, credits and license; Help currently just says "Help is
 under development" — a placeholder reserving its position for a
@@ -373,6 +373,20 @@ plan instead of your current session, merging into an existing
 roster elsewhere, and a standalone ``--no-certificate`` independent
 of "No password" above (regular per-student passwords, but no
 certificate) — these remain CLI-only for now.
+
+Opening a clone
+-----------------
+
+The rail's "Open Clone" button is how a student opens a locked clone
+with no CLI involved at all — see :doc:`locked-clones`'s "Using a
+clone (student side)" for the full walkthrough. Clicking it opens a
+folder picker; after confirming the picked folder, the window
+reloads into that clone's own password gate (or straight into
+practice, for a ``--no-password`` clone), exactly as if pblearn had
+been launched pointed at it from the start. Like Mint, it isn't
+shown at all once already inside a locked clone — a clone can't open
+another one, or go back to an ordinary session, without exiting
+pblearn and reopening it fresh.
 
 .. _gui-verifying-a-certificate:
 
