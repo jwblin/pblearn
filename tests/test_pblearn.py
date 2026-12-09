@@ -6628,9 +6628,12 @@ class T(unittest.TestCase):
 
         self.assertTrue(_confirm_exit(api))
 
-    def test_confirm_exit_asks_when_dirty(self):
-        """_confirm_exit defers to the native confirmation dialog when
-        something is dirty, returning whatever it returns.
+    def test_confirm_exit_asks_when_dirty_on_windows(self):
+        """On win32, _confirm_exit defers to the native confirmation
+        dialog when something is dirty, returning whatever it returns
+        -- WinForms.MessageBox.Show runs its own nested message loop,
+        confirmed safe to call from this handler unlike Cocoa/GTK
+        (see the next two tests).
         """
 
         class _FakeWindow:
@@ -6652,11 +6655,69 @@ class T(unittest.TestCase):
         api.dirty_answer = True
         api.window = _FakeWindow(False)
 
-        self.assertFalse(_confirm_exit(api))
-        self.assertEqual(len(api.window.calls), 1)
+        with patch("sys.platform", "win32"):
+            self.assertFalse(_confirm_exit(api))
+            self.assertEqual(len(api.window.calls), 1)
 
-        api.window.reply = True
-        self.assertTrue(_confirm_exit(api))
+            api.window.reply = True
+            self.assertTrue(_confirm_exit(api))
+
+    def test_confirm_exit_skips_native_dialog_on_macos(self):
+        """On darwin, _confirm_exit lets the close proceed without
+        ever calling create_confirmation_dialog, even when dirty --
+        confirmed directly from pywebview's own installed Cocoa
+        source that this call deadlocks when invoked from this
+        handler's own thread (AppHelper.callAfter schedules the
+        dialog onto the same thread this would then block waiting
+        for). A window whose create_confirmation_dialog raises proves
+        it's genuinely never called, not just returning a convenient
+        value.
+        """
+
+        class _ExplodingWindow:
+            """A window that fails the test if its confirmation
+            dialog is ever actually invoked.
+            """
+
+            def create_confirmation_dialog(self, title, message):
+                """Fail -- this must never be called on macOS."""
+                raise AssertionError(
+                    "create_confirmation_dialog must not be called "
+                    "on macOS; it would deadlock the GUI thread"
+                )
+
+        api = Api(self.lib, self.store)
+        api.dirty_answer = True
+        api.window = _ExplodingWindow()
+
+        with patch("sys.platform", "darwin"):
+            self.assertTrue(_confirm_exit(api))
+
+    def test_confirm_exit_skips_native_dialog_on_linux(self):
+        """Same as the macOS case, for Linux's GTK backend -- its own
+        create_confirmation_dialog has the identical
+        schedule-then-block-the-same-thread shape (glib.idle_add +
+        Semaphore), confirmed directly from the installed source.
+        """
+
+        class _ExplodingWindow:
+            """A window that fails the test if its confirmation
+            dialog is ever actually invoked.
+            """
+
+            def create_confirmation_dialog(self, title, message):
+                """Fail -- this must never be called on Linux."""
+                raise AssertionError(
+                    "create_confirmation_dialog must not be called "
+                    "on Linux; it would deadlock the GUI thread"
+                )
+
+        api = Api(self.lib, self.store)
+        api.dirty_answer = True
+        api.window = _ExplodingWindow()
+
+        with patch("sys.platform", "linux"):
+            self.assertTrue(_confirm_exit(api))
 
 
 class CloneTests(unittest.TestCase):

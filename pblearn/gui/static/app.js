@@ -92,29 +92,34 @@
       });
   }
 
+  function anySettingsDirty() {
+    /* Combined "any settings-modal flag dirty" check, shared by
+       syncDirtyState() below and the Exit button's own pre-check
+       (see "---- exit ----") -- module settings apply immediately
+       (no staging), so they're never part of this. */
+    return (
+      practiceModeSettingsDirty ||
+      masterySettingsDirty ||
+      mcRandomizeSettingsDirty ||
+      learnMoreSettingsDirty ||
+      codeSettingsDirty ||
+      typeMixSettingsDirty
+    );
+  }
+
   function syncDirtyState() {
-    /* Mirror answerDirty/practiceModeSettingsDirty into the Python
-       side (Api.dirty_answer/dirty_module_settings) so
+    /* Mirror answerDirty/anySettingsDirty() into the Python side
+       (Api.dirty_answer/dirty_module_settings) so
        window.events.closing's handler -- which runs on the GUI
-       thread, both for the native close button and for the rail's
-       own Exit button -- can check them without calling back into
-       JS itself, which would risk a deadlock from inside that
-       handler. See wiki/architecture/gui.md for why. Fire-and-forget:
-       a failure here would only mean an exit-time confirm is missed,
-       not shown wrongly, so it's not routed through callApi's error
-       banner. Module settings apply immediately (no staging), so
-       they're never part of this combined flag. */
+       thread, for the native close button -- can check them without
+       calling back into JS itself, which would risk a deadlock from
+       inside that handler. See wiki/architecture/gui.md for why.
+       Fire-and-forget: a failure here would only mean an exit-time
+       confirm is missed, not shown wrongly, so it's not routed
+       through callApi's error banner. */
     if (window.pywebview && window.pywebview.api) {
       window.pywebview.api
-        .set_dirty_state(
-          answerDirty,
-          practiceModeSettingsDirty ||
-            masterySettingsDirty ||
-            mcRandomizeSettingsDirty ||
-            learnMoreSettingsDirty ||
-            codeSettingsDirty ||
-            typeMixSettingsDirty
-        )
+        .set_dirty_state(answerDirty, anySettingsDirty())
         .catch(function () {});
     }
   }
@@ -3427,12 +3432,34 @@
   // ---- exit ----
 
   document.getElementById("exitBtn").addEventListener("click", function () {
-    /* No confirm here in JS -- window.events.closing (registered in
-       __main__.py) asks the same question for this and for the
-       native window-close button alike, using the dirty state this
-       page already keeps synced via syncDirtyState(). Both paths end
-       up at exactly the same check. */
-    callApi("exit_app").catch(function () {}); // already shown via callApi's banner
+    /* Confirms here, in JS, rather than leaving it to
+       window.events.closing's own native-dialog confirm (still the
+       native close button's only path) -- that handler's
+       create_confirmation_dialog() call is only actually safe on
+       Windows (a real nested message-loop modal); on macOS (Cocoa)
+       and Linux (GTK), confirmed directly from pywebview's own
+       installed source, it schedules the dialog onto the same
+       thread it then blocks waiting for, which can never run it --
+       a genuine deadlock (the Mac "spinning pinwheel," forcing a
+       Force Quit), not a hypothetical one. See
+       wiki/architecture/gui.md's "Exit confirmation" section for the
+       full before/after. This button can ask safely instead, since
+       answerDirty/each settings flag are already tracked
+       client-side -- no native dialog, no cross-thread call,
+       nothing to deadlock against. */
+    function doExit() {
+      callApi("exit_app").catch(function () {}); // already shown via callApi's banner
+    }
+
+    if (answerDirty || anySettingsDirty()) {
+      showConfirm(
+        "Exit pblearn? You have an unsubmitted answer or unsaved " +
+          "settings that will be lost if you exit.",
+        doExit
+      );
+    } else {
+      doExit();
+    }
   });
 
   // ---- open a locked clone (ordinary homes only) ----

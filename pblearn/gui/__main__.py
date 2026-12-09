@@ -70,19 +70,38 @@ def _redirect_stderr_to_log(home):
 def _confirm_exit(api):
     """``window.events.closing`` handler: ask before closing if there's
     an unsubmitted answer or unsaved Settings-modal changes that would
-    be lost.
+    be lost -- the *native* close button's only path (the rail's own
+    Exit button asks in JS instead, before ever calling
+    :meth:`~pblearn.gui.bridge.Api.exit_app`; see ``app.js``'s own
+    handler and the wiki section below for why).
 
-    Fires for both the native close button and the rail's own Exit
-    button (:meth:`~pblearn.gui.bridge.Api.exit_app`, which just calls
-    ``window.destroy()`` -- that still raises this same event), so
-    both ask exactly the same question through exactly the same path.
     Reads ``api.dirty_answer``/``api.dirty_module_settings`` rather
     than asking the frontend directly -- this handler runs
     synchronously on the GUI thread, and ``evaluate_js`` from there
-    would risk deadlocking against that same thread. Returning
-    ``False`` cancels the close.
+    would risk deadlocking against that same thread.
+
+    ``create_confirmation_dialog`` itself is only safe to call from
+    here on Windows: confirmed directly from pywebview 6.2.1's own
+    installed source (not assumed), its Cocoa (macOS) and GTK (Linux)
+    implementations both schedule the actual native dialog onto this
+    same GUI thread (``AppHelper.callAfter``/``glib.idle_add``) and
+    then block this thread on a ``Semaphore`` waiting for it -- a
+    real, unconditional deadlock when called from the thread that
+    would need to be free to run that scheduled work, not a
+    theoretical one (confirmed by a real user's "spinning pinwheel of
+    death," needing a Force Quit). Windows's own implementation
+    (``WinForms.MessageBox.Show``) is a genuine nested native message
+    loop instead, the same safety property Qt's ``exec()`` has (if
+    pblearn ever ran on Qt) -- so only ``win32`` reaches the dialog at
+    all; macOS/Linux just let the native close proceed without
+    asking, rather than hang the whole app. See
+    wiki/architecture/gui.md's "Exit confirmation" section for the
+    full finding. Returning ``False`` cancels the close.
     """
     if not (api.dirty_answer or api.dirty_module_settings):
+        return True
+
+    if sys.platform != "win32":
         return True
 
     return api.window.create_confirmation_dialog(
