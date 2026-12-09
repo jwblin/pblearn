@@ -104,7 +104,28 @@ a_gui = Analysis(
     hiddenimports=hiddenimports,
 )
 
-MERGE((a_cli, "pblearn-cli", "pblearn-cli"), (a_gui, "pblearn", "pblearn"))
+# No MERGE() between a_cli/a_gui, deliberately -- it used to be here,
+# sharing every binary the two executables have in common (numpy,
+# pandas, sklearn, sympy, the JRE, Tesseract, even Python itself) via
+# PyInstaller-generated symlinks from one COLLECT()'s output into the
+# other's, to avoid shipping two full copies. Removed after a real
+# user's macOS build turned out broken in two different ways at
+# once: pblearn.app (the BUNDLE()-wrapped GUI target) ended up with
+# *no* Python runtime at all under Contents/Frameworks -- MERGE() had
+# put the only real copy under pblearn-cli's own _internal/, with no
+# working cross-reference back into the .app -- while pblearn-cli's
+# own copy of that same real file failed macOS's library-signature
+# validation at load time ("library load disallowed by system
+# policy"). Both point at the same place: PyInstaller's per-output
+# macOS ad-hoc codesigning pass doesn't handle MERGE()-rewritten
+# (symlinked) entries correctly. Every shared binary is now a real,
+# independently-collected copy in *each* output -- a larger download
+# (each of pblearn/pblearn-cli carries its own full copy of
+# numpy/pandas/scikit-learn/sympy/the JRE/etc.), but it removes the
+# entire class of cross-output bug this was, which a Linux dev
+# machine with no real Mac to iteratively test against can't safely
+# debug further. See wiki/decisions/packaging-pyinstaller-ci.md's
+# Follow-on section for the full incident.
 
 pyz_cli = PYZ(a_cli.pure, a_cli.zipped_data, cipher=block_cipher)
 pyz_gui = PYZ(a_gui.pure, a_gui.zipped_data, cipher=block_cipher)
