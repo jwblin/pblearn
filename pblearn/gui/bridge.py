@@ -212,10 +212,14 @@ class Api:
         at construction time (there's no password yet to decrypt
         anything with) and ``home`` is given explicitly instead; for
         an ordinary home, ``home`` is omitted and taken from
-        ``store.home``. ``is_clone`` is fixed for the lifetime of the
-        session (computed once, here); ``authenticated`` starts true
-        for an ordinary home (nothing to unlock) and false for a
-        clone, until :meth:`unlock` succeeds.
+        ``store.home``. ``is_clone`` starts as computed here from
+        whatever ``home`` construction was given -- never flips back
+        from true to false, but an ordinary (``is_clone=False``)
+        session can still flip it to true later via :meth:`open_clone`
+        (the in-GUI "open a locked clone" action, for someone who
+        never launched pointed at one to begin with).
+        ``authenticated`` starts true for an ordinary home (nothing to
+        unlock) and false for a clone, until :meth:`unlock` succeeds.
         """
         self.lib = lib
         self.store = store
@@ -2012,6 +2016,60 @@ class Api:
         self.handwritten_originals = {}
 
         return {"ok": True, "error": None, "home": self.store.home}
+
+    def open_clone(self, path):
+        """Switch this session into a locked clone, pending its own
+        password gate -- the in-GUI equivalent of launching with
+        ``--home <path> gui`` from the start, for a student who can't
+        or shouldn't need a terminal at all.
+
+        Only usable from an *ordinary* (non-clone) session -- a clone
+        can never switch into another clone, or back to an ordinary
+        home, the same "home is fixed once entered" rule a locked
+        clone already has for everything else (see
+        :meth:`change_home`'s own refusal). ``path`` must already be
+        a locked clone directory; an ordinary directory is refused
+        here rather than silently treated as a (nonsensical)
+        "unlock" attempt.
+
+        Resets every field :meth:`unlock`/``__init__`` depend on to
+        the same clean slate a freshly-launched ``--home <path> gui``
+        process would start with -- this method only flips the
+        backend's own state; the frontend reloads the page right
+        after success, and ``app.js``'s own ``init()`` re-running
+        ``get_lock_state()`` against this same, now-reset instance is
+        what actually shows the password gate, the exact path a
+        CLI-launched clone session already takes.
+
+        Returns ``{"ok", "error"}``.
+        """
+        if self.is_clone:
+            return {
+                "ok": False,
+                "error": "This is already a locked clone; it can't "
+                "open another one.",
+            }
+
+        if not clone.is_locked_clone(path):
+            return {
+                "ok": False,
+                "error": "%r is not a locked clone directory." % path,
+            }
+
+        self.home = path
+        self.is_clone = True
+        self.authenticated = False
+        self.lib = None
+        self.store = None
+        self._key = None
+        self.clone_meta = None
+        self.frozen_settings = None
+        self.handwritten_originals = {}
+        self._mc_shuffle = {}
+        self.dirty_answer = False
+        self.dirty_module_settings = False
+
+        return {"ok": True, "error": None}
 
     def save_module_settings(self, module_paths, include_bundled):
         """Persist ``modules.path``/``modules.include_bundled`` into

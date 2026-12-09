@@ -3435,6 +3435,46 @@
     callApi("exit_app").catch(function () {}); // already shown via callApi's banner
   });
 
+  // ---- open a locked clone (ordinary homes only) ----
+
+  document
+    .getElementById("openCloneBtn")
+    .addEventListener("click", function () {
+      /* Picks a clone directory, confirms, then switches this
+         session's backend state into "pending clone" via
+         Api.open_clone and reloads the page -- the reload is what
+         actually shows the password gate, by re-running this same
+         page's own init()/get_lock_state() startup check against the
+         now-reset Api instance, the exact path a CLI-launched
+         `--home <clone> gui` session already takes. No per-feature
+         error element of its own (unlike Settings/Verify's modals) --
+         this isn't a modal, so a failed attempt just uses the global
+         error banner. */
+      callApi("pick_directory").then(function (path) {
+        if (path === null) {
+          return; // dialog was cancelled
+        }
+
+        showConfirm(
+          'Open the locked clone at "' +
+            path +
+            '"?' +
+            (answerDirty
+              ? " Any unsubmitted answer will be discarded."
+              : ""),
+          function () {
+            callApi("open_clone", path).then(function (result) {
+              if (result.ok) {
+                window.location.reload();
+              } else {
+                showError(result.error);
+              }
+            });
+          }
+        );
+      });
+    });
+
   // ---- lock gate (password-locked clones) ----
 
   var appRoot = document.querySelector(".app");
@@ -3451,10 +3491,12 @@
        (changePlan) covers all of them without hiding each
        individually; new/save-plan live in the same modal and are
        covered the same way; module settings, mastery/pool settings,
-       the data-directory switch, and the "Mint" rail button (its own
-       entry point, like Settings) are each hidden directly. */
+       the data-directory switch, and the "Mint"/"Open Clone" rail
+       buttons (each its own entry point, like Settings) are each
+       hidden directly. */
     document.getElementById("changePlan").hidden = isClone;
     document.getElementById("mintBtn").hidden = isClone;
+    document.getElementById("openCloneBtn").hidden = isClone;
 
     var moduleSearchSection = document.getElementById("moduleSearchSection");
     if (moduleSearchSection) {

@@ -24,11 +24,11 @@
     <div class="rail-toggle">
       <button id="railToggle" aria-label="Expand menu">&#9776;</button>
     </div>
-    <!-- Rail ordering rule (see wiki/architecture/gui.md): Mint
-         (ordinary homes only) and Certificate (clones only), then any
-         other feature-specific items such as Verify, then
-         About/Help/Settings/Exit always last, in that exact order. A
-         new item goes before About, never after. -->
+    <!-- Rail ordering rule (see wiki/architecture/gui.md): Mint and
+         Open Clone (ordinary homes only) and Certificate (clones
+         only), then any other feature-specific items such as Verify,
+         then About/Help/Settings/Exit always last, in that exact
+         order. A new item goes before About, never after. -->
     <div class="rail-group">
       <button class="rail-item" id="mintBtn">
         <span class="rail-icon">
@@ -66,6 +66,17 @@
           </svg>
         </span>
         <span class="rail-label">Verify</span>
+      </button>
+      <button class="rail-item" id="openCloneBtn">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round"
+               stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="9" rx="1.5"/>
+            <path d="M8 11V7a4 4 0 0 1 7.5-2"/>
+          </svg>
+        </span>
+        <span class="rail-label">Open Clone</span>
       </button>
       <button class="rail-item" id="aboutBtn">
         <span class="rail-icon">

@@ -6975,6 +6975,66 @@ class BridgeLockedCloneTests(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertIn("password-locked clone", result["error"])
 
+    def test_open_clone_switches_an_ordinary_session_into_pending_clone(
+        self,
+    ):
+        """An ordinary session's open_clone, pointed at a real locked
+        clone directory, resets it into the same pending-password
+        state a CLI `--home <clone> gui` launch starts in -- and
+        unlock() then works normally from there.
+        """
+        with tempfile.TemporaryDirectory() as ordinary:
+            store = Store(ordinary)
+            lib = load_library(default_paths(ordinary))
+            api = Api(lib, store)
+
+            result = api.open_clone(self.home)
+
+            self.assertTrue(result["ok"])
+            self.assertTrue(api.is_clone)
+            self.assertFalse(api.authenticated)
+            self.assertIsNone(api.lib)
+            self.assertIsNone(api.store)
+            self.assertEqual(api.home, self.home)
+
+            unlock_result = api.unlock("hunter2")
+
+            self.assertTrue(unlock_result["ok"])
+            self.assertTrue(api.authenticated)
+            self.assertIsNone(api.get_current())  # no goals set
+
+    def test_open_clone_refused_for_a_non_clone_directory(self):
+        """open_clone refuses a perfectly ordinary directory rather
+        than treating it as a (nonsensical) password-less unlock.
+        """
+        with tempfile.TemporaryDirectory() as ordinary_session, tempfile.TemporaryDirectory() as not_a_clone:
+            store = Store(ordinary_session)
+            lib = load_library(default_paths(ordinary_session))
+            api = Api(lib, store)
+
+            result = api.open_clone(not_a_clone)
+
+            self.assertFalse(result["ok"])
+            self.assertIn("not a locked clone", result["error"])
+            self.assertFalse(api.is_clone)
+
+    def test_open_clone_refused_from_within_a_clone_session(self):
+        """A locked clone session can't open_clone into another one --
+        the same "home is fixed once entered" rule as everything
+        else a clone refuses.
+        """
+        api = Api(None, None, home=self.home)
+        api.unlock("hunter2")
+
+        with tempfile.TemporaryDirectory() as other_clone:
+            _make_clone_bundle(other_clone, "otherpass")
+
+            result = api.open_clone(other_clone)
+
+            self.assertFalse(result["ok"])
+            self.assertIn("already a locked clone", result["error"])
+            self.assertEqual(api.home, self.home)
+
     def test_save_mastery_settings_refused_for_a_locked_clone(self):
         """save_mastery_settings is refused for a locked clone, both
         before and after the password is entered.
