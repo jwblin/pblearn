@@ -95,10 +95,50 @@ jobs:
 
       - run: pyinstaller packaging/pblearn.spec
 
+      # Zip dist/ into a single file *here*, on the same runner that
+      # just built it, rather than uploading the raw directory tree
+      # and zipping it later in the release job (ubuntu-latest, a
+      # different OS for every platform but Linux). Root-caused via a
+      # real user's broken download and `codesign --verify --deep
+      # --strict`'s own authoritative output, not guessed: on macOS,
+      # PyInstaller's onedir layout makes `Contents/Resources/
+      # python3.11` a *symlink* to `../Frameworks/python3.11` (so both
+      # search-path conventions find the same files without
+      # duplicating them), and that symlink is part of what
+      # PyInstaller's own ad-hoc codesign step signs. The previous
+      # pipeline (raw `dist/` -> actions/upload-artifact -> downloaded
+      # on ubuntu-latest in the release job -> zipped there) flattens
+      # that symlink into a real duplicated directory somewhere in
+      # that round-trip -- confirmed by `codesign --verify` itself
+      # reporting "file missing: .../Contents/Resources/python3.11"
+      # (the symlink the signature expects) alongside "file added"
+      # entries for real files now sitting where it used to point,
+      # which invalidates the signature and makes Gatekeeper refuse to
+      # open the app at all, with no override shown (ad-hoc signing
+      # was never notarized to begin with, so once the signature
+      # itself stops matching, there's nothing left for Gatekeeper to
+      # fall back to). `-y`/`zip -ry` alone in the release job (tried
+      # first, insufficient) can't fix this -- by the time that step
+      # runs, the symlink is already gone. Zipping immediately after
+      # the build, before the artifact ever leaves this runner, keeps
+      # the symlink intact in the one place it's guaranteed not to be
+      # touched by anything symlink-unaware.
+      - name: Zip the build output (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cd dist
+          zip -ry "../pblearn-${{ matrix.os }}.zip" .
+
+      - name: Zip the build output (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist\* -DestinationPath "pblearn-${{ matrix.os }}.zip"
+
       - uses: actions/upload-artifact@v4
         with:
           name: pblearn-${{ matrix.os }}
-          path: dist/
+          path: pblearn-${{ matrix.os }}.zip
 
   release:
     needs: build
@@ -119,26 +159,15 @@ jobs:
           path: artifacts
           pattern: pblearn-*
 
-      - name: Zip each OS's build
+      - name: Rename each OS's pre-zipped build for release
+        # Each artifact is already a single zip file, built and
+        # zipped on its own runner (see the build job's "Zip the
+        # build output" steps) -- nothing to zip here anymore, just
+        # give each one its final, version-tagged release filename.
         run: |
           cd artifacts
           for d in pblearn-*; do
-            # -y: store symlinks as symlinks instead of dereferencing
-            # them into duplicate regular files -- the default
-            # without it. Confirmed directly (not assumed) that a
-            # plain `zip -r` on this runner (Linux, zipping a
-            # downloaded macOS .app bundle on behalf of a job that
-            # never touches macOS) silently turns a symlink like
-            # Python.framework's Versions/Current -> 3.11 into a real
-            # duplicate file. That changes the bundle's actual
-            # on-disk content from what PyInstaller's own ad-hoc
-            # macOS codesign step already signed, invalidating the
-            # signature -- Gatekeeper then refuses to open it at all
-            # ("can't be opened", no override, not even the milder
-            # "unidentified developer" prompt), which `xattr` can't
-            # fix since the problem isn't quarantine, it's that the
-            # downloaded bundle no longer matches what was signed.
-            zip -ry "../${d}-${GITHUB_REF_NAME}.zip" "$d"
+            mv "$d"/*.zip "../${d}-${GITHUB_REF_NAME}.zip"
           done
 
       - name: Create GitHub Release
