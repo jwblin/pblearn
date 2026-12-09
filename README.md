@@ -38,6 +38,23 @@ All versions: https://github.com/jwblin/pblearn/releases
    extracted folder, then launch "pblearn" from your application
    menu like any other app.
 
+**macOS only, one-time per download**: pblearn isn't (yet) notarized
+by Apple, so the first time you open `pblearn.app`, macOS will
+likely refuse with "pblearn.app can't be opened" — this is Gatekeeper
+reacting to the quarantine flag macOS puts on anything downloaded
+from a browser, not a problem with the app itself, and it won't show
+an "Open Anyway" option the way it does for some other unsigned
+apps. Clear it once, from Terminal, before double-clicking:
+
+```
+xattr -cr /path/to/pblearn.app
+```
+
+(Type `xattr -cr ` with a trailing space, then drag `pblearn.app`
+from Finder into the Terminal window to fill in the exact path
+automatically, then press Enter.) After that, double-clicking works
+normally — you only need to do this once per download.
+
 That's it — the GUI opens directly, with no terminal or setup step.
 (A `pblearn-cli`/`pblearn-cli.exe` ships alongside it in the same
 folder, for anyone who specifically wants terminal/scripting access,

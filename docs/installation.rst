@@ -29,6 +29,32 @@ grades a submission, and what that interpreter/compiler can import,
 depends on it — see `Which interpreter/compiler grades a question`_
 below.
 
+.. _macos-gatekeeper:
+
+macOS: clearing the quarantine flag before first launch
+----------------------------------------------------------
+
+pblearn's macOS binaries are ad-hoc signed (needed just to let them
+run at all on Apple Silicon) but not notarized by Apple — that needs
+a paid Apple Developer Program account, which this project doesn't
+have. The practical effect: the first time you open a freshly
+downloaded ``pblearn.app``, macOS refuses with "pblearn.app can't be
+opened," reacting to the ``com.apple.quarantine`` flag a browser
+puts on anything it downloads. Unlike the milder "unidentified
+developer" warning some unsigned apps get, this one offers no
+"Open Anyway" button anywhere in System Settings → Privacy &
+Security — the quarantine flag has to be cleared directly:
+
+.. code-block:: console
+
+   $ xattr -cr /path/to/pblearn.app
+
+(Type ``xattr -cr `` with a trailing space in Terminal, then drag
+``pblearn.app`` from Finder into the Terminal window to fill in the
+exact path, rather than typing it by hand.) This is a one-time step
+per download — double-clicking works normally afterward. The same
+applies to ``pblearn-cli`` if you use it directly from a terminal.
+
 Dependencies by feature
 ------------------------
 
