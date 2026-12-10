@@ -580,7 +580,18 @@ button.rail-item:hover {
   max-width: 340px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
 }
-.modal p { margin: 0 0 16px; line-height: 1.5; }
+.modal p {
+  margin: 0 0 16px;
+  line-height: 1.5;
+  /* A long unbroken string -- a filesystem path (the data-directory
+     switch and Open Clone confirms both show one), a UUID, etc --
+     only happens to wrap where it has a hyphen, the one place the
+     CSS default (word breaks at spaces only) allows a break at all.
+     overflow-wrap: anywhere forces a break anywhere it's needed, so
+     the fixed-width .modal box (340px) never gets overflowed by one
+     long token with no spaces in it. */
+  overflow-wrap: anywhere;
+}
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .info-message { white-space: pre-wrap; }
 
