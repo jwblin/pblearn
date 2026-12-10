@@ -3469,14 +3469,30 @@
     .addEventListener("click", function () {
       /* Picks a clone directory, confirms, then switches this
          session's backend state into "pending clone" via
-         Api.open_clone and reloads the page -- the reload is what
-         actually shows the password gate, by re-running this same
-         page's own init()/get_lock_state() startup check against the
-         now-reset Api instance, the exact path a CLI-launched
-         `--home <clone> gui` session already takes. No per-feature
-         error element of its own (unlike Settings/Verify's modals) --
-         this isn't a modal, so a failed attempt just uses the global
-         error banner. */
+         Api.open_clone and re-runs init() -- the same
+         get_lock_state()-driven startup check that shows the
+         password gate for a CLI-launched `--home <clone> gui`
+         session, just invoked directly instead of via a fresh page
+         load. A real `window.location.reload()` was tried first and
+         looked right when testing unfrozen, but didn't reliably
+         re-fire pywebviewready in a packaged build -- the backend
+         switched into locked-clone state correctly either way (confirmed:
+         Settings' own restricted-clone banner showed), but the
+         frontend was left exactly as it was before, with no lock
+         gate ever shown and calls like get_concept_type_counts()
+         then failing with LockedError the moment anything touched
+         the now-locked backend. Calling init() directly, in the same
+         page/JS context, sidesteps that reload-reliability question
+         entirely -- the same reasoning change_home's own success
+         handler already uses (it never reloads either). Hiding every
+         modal-overlay first is defensive: none should legitimately
+         be open here (a modal-overlay's own z-index already sits
+         above the rail, so one being open should mean this button
+         isn't even clickable), but a stale one visibly left open
+         over a freshly-opened clone would be confusing regardless of
+         how it got there. No per-feature error element of its own
+         (unlike Settings/Verify's modals) -- this isn't a modal, so a
+         failed attempt just uses the global error banner. */
       callApi("pick_directory").then(function (path) {
         if (path === null) {
           return; // dialog was cancelled
@@ -3492,7 +3508,12 @@
           function () {
             callApi("open_clone", path).then(function (result) {
               if (result.ok) {
-                window.location.reload();
+                document
+                  .querySelectorAll(".modal-overlay")
+                  .forEach(function (overlay) {
+                    overlay.hidden = true;
+                  });
+                init();
               } else {
                 showError(result.error);
               }
