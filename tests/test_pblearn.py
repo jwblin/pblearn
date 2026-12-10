@@ -5234,6 +5234,36 @@ class T(unittest.TestCase):
         self.assertTrue(result["correct"])
         self.assertEqual(len(self.store.attempts("ch1")), 1)
 
+    def test_gui_bridge_upload_code_handwritten_blank_ocr_result(self):
+        """upload_code_handwritten raises OcrError, rather than
+        silently returning empty text, when OCR reads nothing at all
+        from the photo (pytesseract returns empty text rather than
+        raising for one it can't make out -- a real upload reproduced
+        exactly this: the editor went blank with no error shown at
+        all). Also confirms the blank result is never stashed as the
+        handwritten original -- that would make a later real edit's
+        similarity check compare against nothing, rejecting it at 0%
+        regardless of how faithful it is.
+        """
+        from unittest import mock
+
+        class _FakeWindow:
+            """Returns a fixed photo path instead of a real dialog."""
+
+            def create_file_dialog(self, **kwargs):
+                return ["/fake/photo.png"]
+
+        self.store.data["goals"] = ["ch1"]
+        api = Api(self._code_handwritten_lib(), self.store)
+        api.window = _FakeWindow()
+
+        with mock.patch("pblearn.gui.bridge.ocr_image", return_value="   \n  "):
+            with self.assertRaises(OcrError) as ctx:
+                api.upload_code_handwritten("ch1")
+
+        self.assertIn("Couldn't read any text", str(ctx.exception))
+        self.assertNotIn("ch1", api.handwritten_originals)
+
     def _handwritten_code_image(self, text):
         """Save a synthetic "handwritten" photo of ``text`` and return
         its path, for exercising the real OCR pipeline in a test.
@@ -5301,6 +5331,33 @@ class T(unittest.TestCase):
 
         self.assertEqual(result, "none")
         self.assertEqual(self.store.attempts("ch1"), [])
+
+    def test_session_code_handwritten_blank_ocr_result(self):
+        """A photo OCR reads nothing at all from (pytesseract returns
+        empty text rather than raising -- a real photo reproduced
+        this directly: too blurry/oddly angled to make out) is
+        reported clearly and records nothing, instead of silently
+        writing an empty work file and leaving the student to
+        discover it's blank themselves.
+        """
+        from unittest import mock
+
+        lib = self._code_handwritten_lib()
+
+        with tempfile.TemporaryDirectory() as scratch:
+            photo = os.path.join(scratch, "photo.png")
+            with open(photo, "w") as f:
+                f.write("placeholder")
+
+            with mock.patch(
+                "pblearn.gui.ocr.ocr_image", return_value="   \n  "
+            ):
+                io = ScriptIO([photo])
+                result = attempt(lib.questions["ch1"], lib, self.store, io)
+
+        self.assertEqual(result, "none")
+        self.assertEqual(self.store.attempts("ch1"), [])
+        self.assertIn("Couldn't read any text", "\n".join(io.out))
 
     def test_session_code_handwritten_ids_routes_a_code_question_through_ocr(
         self,

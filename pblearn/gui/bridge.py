@@ -46,7 +46,7 @@ from ..session import (
     struggling_set,
 )
 from ..store import Store
-from .ocr import check_similarity, ocr_image
+from .ocr import OcrError, check_similarity, ocr_image
 
 _GRADERS = {
     "mc": grading.grade_mc,
@@ -536,7 +536,20 @@ class Api:
         Returns the OCR'd text to load into the code editor, or None
         if the dialog was cancelled. Raises OcrError (surfaced to the
         frontend as a rejected call) if the file isn't a JPEG/PNG, or
-        can't otherwise be OCR'd -- see ``ocr.py``.
+        can't otherwise be OCR'd -- see ``ocr.py``. Also raises it if
+        OCR technically succeeds but reads nothing at all (an
+        all-whitespace/empty result): ``pytesseract.image_to_string``
+        doesn't raise for a photo it can't make out, e.g. too blurry
+        or at too odd an angle, it just returns empty text -- without
+        this check, the editor would silently go blank with no
+        indication anything went wrong (confirmed directly: a real
+        upload reproduced exactly this -- no error banner, no code,
+        nothing). Deliberately *not* stashed into
+        ``handwritten_originals`` even for this case -- an empty
+        "original" would make every later submission's similarity
+        check compare against nothing, rejecting any real code at
+        0% regardless of how faithfully it matches what was actually
+        handwritten.
         """
         self._ensure_ready()
 
@@ -553,6 +566,12 @@ class Api:
             return None
 
         text = ocr_image(paths[0])
+        if not text.strip():
+            raise OcrError(
+                "Couldn't read any text from that photo. Try a "
+                "clearer, more evenly-lit picture, taken straight-on."
+            )
+
         self.handwritten_originals[qid] = text
 
         return text

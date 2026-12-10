@@ -420,6 +420,11 @@ def _code_handwritten(q, lib, store, io):
 
     try:
         original = ocr_image(src)
+        if not original.strip():
+            raise OcrError(
+                "Couldn't read any text from that photo. Try a "
+                "clearer, more evenly-lit picture, taken straight-on."
+            )
     except OcrError as e:
         io.say("Could not read that as handwritten code: %s" % e)
         return "none"
