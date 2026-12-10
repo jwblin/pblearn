@@ -3646,7 +3646,7 @@
        fail -- there's no Store/Library to load one from yet.
        Question first, then plan, so the plan's initial render
        already knows the current question to highlight. */
-    window.pywebview.api.get_lock_state().then(function (state) {
+    callApi("get_lock_state").then(function (state) {
       applyCloneRestrictions(state.is_clone, state.certificate_enabled);
 
       if (state.is_clone && !state.authenticated) {
@@ -3656,19 +3656,28 @@
              the bundle was minted with (mint.py's own
              mint_clones()), then fall through to the normal
              loadQuestion()/refreshPlan() startup below exactly as
-             if this had been an ordinary home all along. */
-          window.pywebview.api.unlock("").then(function (result) {
-            if (!result.ok) {
-              showError(
-                "Failed to open this clone: " +
-                  (result.error || "unknown error")
-              );
-              return;
-            }
-            loadQuestion()
-              .then(refreshPlan)
-              .catch(function () {});
-          });
+             if this had been an ordinary home all along.
+
+             callApi, not a raw window.pywebview.api.unlock() call,
+             specifically so an unexpected rejection (an uncaught
+             Python-side exception -- confirmed directly: a real
+             packaged build's missing `cryptography` dependency hit
+             exactly this, surfacing as a silently-abandoned promise
+             with no error shown at all and the student just staring
+             at an empty "no goals" screen) still shows something in
+             the error banner, instead of failing invisibly. */
+          callApi("unlock", "")
+            .then(function (result) {
+              if (!result.ok) {
+                showError(
+                  "Failed to open this clone: " +
+                    (result.error || "unknown error")
+                );
+                return;
+              }
+              return loadQuestion().then(refreshPlan);
+            })
+            .catch(function () {}); // already shown via callApi's banner
           return;
         }
 

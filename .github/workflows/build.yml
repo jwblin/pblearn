@@ -50,7 +50,7 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - run: pip install pyinstaller numpy matplotlib pandas scikit-learn sympy antlr4-python3-runtime==4.10 pywebview pytesseract pillow
+      - run: pip install pyinstaller numpy matplotlib pandas scikit-learn sympy antlr4-python3-runtime==4.10 pywebview pytesseract pillow cryptography qrcode openpyxl
 
       - name: Build minimal JRE
         shell: bash
