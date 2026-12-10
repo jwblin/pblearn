@@ -6657,7 +6657,12 @@ class T(unittest.TestCase):
         self.assertTrue(api.dirty_module_settings)
 
     def test_gui_bridge_exit_app_destroys_the_window(self):
-        """exit_app() calls through to window.destroy()."""
+        """exit_app() destroys the window for real, once its own
+        short, deliberate delay elapses -- the real threading.Timer,
+        not mocked, confirming the actual scheduled call (not just
+        that *some* call was made with the right-looking arguments,
+        the narrower thing the next test checks).
+        """
 
         class _FakeWindow:
             """Records whether destroy() was called."""
@@ -6675,7 +6680,38 @@ class T(unittest.TestCase):
 
         api.exit_app()
 
+        self.assertFalse(
+            api.window.destroyed,
+            "destroy() must not happen synchronously -- see exit_app()'s "
+            "own docstring for why that races against pywebview's "
+            "automatic evaluate_js return-value delivery",
+        )
+
+        import time as _time
+
+        _time.sleep(0.4)  # exit_app()'s own 0.3s delay, plus margin
+
         self.assertTrue(api.window.destroyed)
+
+    def test_gui_bridge_exit_app_delays_destroy_to_avoid_a_real_hang(self):
+        """exit_app() schedules window.destroy() on a separate timer
+        thread rather than calling it directly in its own execution
+        -- confirmed directly from a real Mac report of a hang on
+        every exit attempt, traced to pywebview's own automatic
+        evaluate_js return-value delivery racing against the window
+        tearing down. Patches threading.Timer itself to confirm the
+        exact delay/target without a real sleep.
+        """
+        from unittest import mock
+
+        api = Api(self.lib, self.store)
+        api.window = mock.Mock()
+
+        with mock.patch("pblearn.gui.bridge.threading.Timer") as m:
+            api.exit_app()
+
+        m.assert_called_once_with(0.3, api.window.destroy)
+        m.return_value.start.assert_called_once_with()
 
     def test_confirm_exit_allows_close_when_clean(self):
         """_confirm_exit allows closing with no confirmation when

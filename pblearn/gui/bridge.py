@@ -5,6 +5,7 @@
 import base64
 import os
 import re
+import threading
 import time
 
 from .. import __version__, badge, clone, grading, mint, verify
@@ -2133,12 +2134,43 @@ class Api:
         self.dirty_module_settings = module_settings_dirty
 
     def exit_app(self):
-        """Close the window.
+        """Close the window, a moment from now rather than immediately.
 
         Goes through the exact same ``window.events.closing``
         confirmation as the native close button -- ``window.destroy()``
         still raises that event -- so the rail's Exit button and the
         window's own close button both ask the same question before
         anything unsaved is lost.
+
+        The delay is load-bearing, not cosmetic -- confirmed directly
+        from a real Mac report of a hang on *every* exit attempt via
+        this button (even once the separate confirm-dialog deadlock
+        elsewhere in this flow was already fixed), then traced through
+        pywebview's own source: every js_api call automatically
+        delivers its return value back to JS afterward over an
+        ``evaluate_js`` round trip (``util.js_bridge_call``, not
+        something this method controls), scheduled onto the GUI
+        thread the exact same way ``window.destroy()``'s own close is.
+        Destroying the window immediately, in this call's own
+        execution, schedules the close *first* and that return-value
+        delivery *second* -- so by the time the GUI thread gets to
+        ``evaluate_js``, the window (and its webview) are already torn
+        down (confirmed in ``platforms/cocoa.py``'s
+        ``windowWillClose_``, which sets the webview to ``None`` as
+        part of closing). ``evaluate_js`` then fails trying to call a
+        method on that ``None``, so it never reaches its own
+        completion handler -- which never releases the ``Semaphore``
+        the *original calling thread* (a plain, non-daemon ``Thread``
+        ``js_bridge_call`` spawns for every single js_api call) is
+        blocked on, hanging that thread forever. Python's own
+        interpreter shutdown then waits on that non-daemon thread
+        indefinitely -- the actual "beachball of death."
+
+        A short delay sidesteps the race entirely: destroying the
+        window from a separate timer thread, not this call's own
+        execution, lets this call's own return value (``None``) --
+        one trivial round trip, needing nowhere near the delay given
+        -- actually get delivered before the window starts tearing
+        down.
         """
-        self.window.destroy()
+        threading.Timer(0.3, self.window.destroy).start()
