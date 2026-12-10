@@ -43,17 +43,26 @@ opened," reacting to the ``com.apple.quarantine`` flag a browser
 puts on anything it downloads. Unlike the milder "unidentified
 developer" warning some unsigned apps get, this one offers no
 "Open Anyway" button anywhere in System Settings → Privacy &
-Security — the quarantine flag has to be cleared directly:
+Security — the quarantine flag has to be cleared directly.
+
+``pblearn.app`` and ``pblearn-cli`` each carry their own independent
+copy of the Python runtime (and so their own independent quarantine
+flag) -- clearing only one leaves the other still quarantined,
+surfacing the same "damaged, can't be opened" refusal the first time
+*it's* run, for its own copy. Clear the whole extracted folder at
+once instead of either binary individually:
 
 .. code-block:: console
 
-   $ xattr -cr /path/to/pblearn.app
+   $ xattr -cr /path/to/the/extracted/folder
 
-(Type ``xattr -cr `` with a trailing space in Terminal, then drag
-``pblearn.app`` from Finder into the Terminal window to fill in the
-exact path, rather than typing it by hand.) This is a one-time step
-per download — double-clicking works normally afterward. The same
-applies to ``pblearn-cli`` if you use it directly from a terminal.
+(Type ``xattr -cr `` with a trailing space in Terminal, then drag the
+*extracted folder itself* -- not ``pblearn.app`` -- from Finder into
+the Terminal window to fill in the exact path, rather than typing it
+by hand; ``-r`` is recursive, so one command covers everything
+inside, including both binaries.) This is a one-time step per
+download -- double-clicking (or running ``pblearn-cli`` from a
+terminal) works normally afterward.
 
 Dependencies by feature
 ------------------------

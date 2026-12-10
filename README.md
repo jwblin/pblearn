@@ -44,15 +44,25 @@ likely refuse with "pblearn.app can't be opened" — this is Gatekeeper
 reacting to the quarantine flag macOS puts on anything downloaded
 from a browser, not a problem with the app itself, and it won't show
 an "Open Anyway" option the way it does for some other unsigned
-apps. Clear it once, from Terminal, before double-clicking:
+apps. Clear it once, from Terminal, before double-clicking --
+**on the whole extracted folder, not just `pblearn.app` itself**:
+`pblearn.app` and `pblearn-cli` each carry their own independent
+copy of the Python runtime, and so their own independent quarantine
+flag; clearing only `pblearn.app`'s leaves `pblearn-cli` still
+quarantined; the first time it's run directly it shows the same
+"damaged, can't be opened" refusal, just for `pblearn-cli`'s own
+copy instead.
 
 ```
-xattr -cr /path/to/pblearn.app
+xattr -cr /path/to/the/extracted/folder
 ```
 
-(Type `xattr -cr ` with a trailing space, then drag `pblearn.app`
-from Finder into the Terminal window to fill in the exact path
-automatically, then press Enter.) After that, double-clicking works
+(Type `xattr -cr ` with a trailing space, then drag the *extracted
+folder itself* — not `pblearn.app` — from Finder into the Terminal
+window to fill in the exact path automatically, then press Enter;
+`-r` is recursive, so one command covers everything inside,
+including both `pblearn.app` and `pblearn-cli`.) After that,
+double-clicking (or running `pblearn-cli` from a terminal) works
 normally — you only need to do this once per download.
 
 That's it — the GUI opens directly, with no terminal or setup step.
