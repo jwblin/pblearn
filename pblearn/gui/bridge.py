@@ -207,7 +207,10 @@ class Api:
         (decrypted by :meth:`unlock`, ``None`` for an ordinary home or
         before unlocking), kept around purely so
         :meth:`generate_certificate` can report it without re-reading
-        and re-decrypting ``clone.json``.
+        and re-decrypting ``clone.json``. ``exit_requested`` is a
+        plain :class:`threading.Event`, never touched directly here
+        except to create it -- see :meth:`exit_app` for why closing
+        the window doesn't happen inside a js_api call at all.
 
         For a password-locked clone, ``lib``/``store`` are ``None``
         at construction time (there's no password yet to decrypt
@@ -237,6 +240,7 @@ class Api:
         self._mc_shuffle = {}
         self.dirty_answer = False
         self.dirty_module_settings = False
+        self.exit_requested = threading.Event()
 
     def _refuse_if_clone(self):
         """Return a refusal dict if this is a locked clone, else None.
@@ -2134,43 +2138,51 @@ class Api:
         self.dirty_module_settings = module_settings_dirty
 
     def exit_app(self):
-        """Close the window, a moment from now rather than immediately.
+        """Request that the window close -- just signals
+        ``exit_requested``; never calls ``window.destroy()`` directly,
+        on purpose (see below).
 
         Goes through the exact same ``window.events.closing``
         confirmation as the native close button -- ``window.destroy()``
-        still raises that event -- so the rail's Exit button and the
-        window's own close button both ask the same question before
-        anything unsaved is lost.
+        (called by the dedicated watcher thread
+        :func:`pblearn.gui.__main__.main` starts, once this event is
+        set) still raises that event -- so the rail's Exit button and
+        the window's own close button both ask the same question
+        before anything unsaved is lost.
 
-        The delay is load-bearing, not cosmetic -- confirmed directly
-        from a real Mac report of a hang on *every* exit attempt via
-        this button (even once the separate confirm-dialog deadlock
-        elsewhere in this flow was already fixed), then traced through
-        pywebview's own source: every js_api call automatically
-        delivers its return value back to JS afterward over an
-        ``evaluate_js`` round trip (``util.js_bridge_call``, not
-        something this method controls), scheduled onto the GUI
-        thread the exact same way ``window.destroy()``'s own close is.
-        Destroying the window immediately, in this call's own
-        execution, schedules the close *first* and that return-value
-        delivery *second* -- so by the time the GUI thread gets to
-        ``evaluate_js``, the window (and its webview) are already torn
-        down (confirmed in ``platforms/cocoa.py``'s
-        ``windowWillClose_``, which sets the webview to ``None`` as
-        part of closing). ``evaluate_js`` then fails trying to call a
-        method on that ``None``, so it never reaches its own
-        completion handler -- which never releases the ``Semaphore``
-        the *original calling thread* (a plain, non-daemon ``Thread``
-        ``js_bridge_call`` spawns for every single js_api call) is
-        blocked on, hanging that thread forever. Python's own
-        interpreter shutdown then waits on that non-daemon thread
-        indefinitely -- the actual "beachball of death."
+        **Why this doesn't just call ``window.destroy()`` itself**,
+        confirmed directly from a real Mac report of a hang on every
+        exit attempt, then traced through pywebview's own source:
+        every js_api call automatically delivers its return value
+        back to JS afterward over an ``evaluate_js`` round trip
+        (``util.js_bridge_call``, not something this method controls),
+        scheduled onto the GUI thread the exact same way
+        ``window.destroy()``'s own close would be. Destroying the
+        window *inside a js_api call's own execution* schedules the
+        close first and that return-value delivery second -- so by
+        the time the GUI thread gets to ``evaluate_js``, the window
+        (and its webview) are already torn down (confirmed in
+        ``platforms/cocoa.py``'s ``windowWillClose_``, which sets the
+        webview to ``None`` as part of closing). ``evaluate_js`` then
+        fails trying to call a method on that ``None``, so it never
+        reaches its own completion handler -- which never releases
+        the ``Semaphore`` the *original calling thread* (a plain,
+        non-daemon ``Thread`` ``js_bridge_call`` spawns for every
+        single js_api call) is blocked on, hanging that thread
+        forever. Python's own interpreter shutdown then waits on that
+        non-daemon thread indefinitely -- the actual "beachball of
+        death."
 
-        A short delay sidesteps the race entirely: destroying the
-        window from a separate timer thread, not this call's own
-        execution, lets this call's own return value (``None``) --
-        one trivial round trip, needing nowhere near the delay given
-        -- actually get delivered before the window starts tearing
-        down.
+        A fixed delay (tried first) sidesteps this most of the time,
+        but is a guess, not a guarantee -- a slow/overloaded machine
+        could still lose the race. Setting a plain
+        :class:`threading.Event` instead removes the timing dependency
+        entirely: this call itself is instant (no js_api round trip
+        for it to race against anything), and the *watcher* thread
+        that actually calls ``window.destroy()`` was never itself
+        invoked through pywebview's js_api bridge, so there is no
+        second automatic return-value delivery for its own call to
+        race against the window closing -- nothing to race at all,
+        regardless of system load.
         """
-        threading.Timer(0.3, self.window.destroy).start()
+        self.exit_requested.set()

@@ -26,7 +26,7 @@ from pblearn.graph import (
     render_tree,
     summarize_by_concepts,
 )
-from pblearn.gui.__main__ import _confirm_exit
+from pblearn.gui.__main__ import _confirm_exit, _wait_and_destroy
 from pblearn.gui.bridge import Api, LockedError
 from pblearn.gui.ocr import SIMILARITY_THRESHOLD, OcrError, ocr_image
 from pblearn.library import (
@@ -6656,13 +6656,46 @@ class T(unittest.TestCase):
         self.assertTrue(api.dirty_answer)
         self.assertTrue(api.dirty_module_settings)
 
-    def test_gui_bridge_exit_app_destroys_the_window(self):
-        """exit_app() destroys the window for real, once its own
-        short, deliberate delay elapses -- the real threading.Timer,
-        not mocked, confirming the actual scheduled call (not just
-        that *some* call was made with the right-looking arguments,
-        the narrower thing the next test checks).
+    def test_gui_bridge_exit_app_never_destroys_the_window_itself(self):
+        """exit_app() only signals exit_requested -- it must never
+        call window.destroy() directly, in its own execution, no
+        matter how it's implemented later. That's the entire point:
+        a js_api call's own execution always races its automatic
+        evaluate_js return-value delivery against anything it does to
+        the window (see exit_app()'s own docstring for the real hang
+        this was built to remove) -- a window whose destroy() raises
+        if ever called proves exit_app() itself stays clear of it.
         """
+
+        class _ExplodingWindow:
+            """Fails the test if destroy() is ever actually called
+            from exit_app()'s own execution.
+            """
+
+            def destroy(self):
+                """Fail -- exit_app() must never call this itself."""
+                raise AssertionError(
+                    "exit_app() must not call window.destroy() "
+                    "directly -- that's the watcher thread's job"
+                )
+
+        api = Api(self.lib, self.store)
+        api.window = _ExplodingWindow()
+
+        api.exit_app()
+
+        self.assertTrue(api.exit_requested.is_set())
+
+    def test_wait_and_destroy_blocks_until_exit_requested(self):
+        """_wait_and_destroy (the dedicated watcher thread
+        gui/__main__.main() starts) blocks until exit_app() signals
+        exit_requested, then destroys the window -- confirmed by
+        running it on a real thread and checking it hasn't destroyed
+        anything yet, then setting the event and confirming it does,
+        promptly.
+        """
+        import time as _time
+        from threading import Thread
 
         class _FakeWindow:
             """Records whether destroy() was called."""
@@ -6678,40 +6711,17 @@ class T(unittest.TestCase):
         api = Api(self.lib, self.store)
         api.window = _FakeWindow()
 
+        watcher = Thread(target=_wait_and_destroy, args=(api,), daemon=True)
+        watcher.start()
+
+        _time.sleep(0.1)
+        self.assertFalse(api.window.destroyed)
+
         api.exit_app()
+        watcher.join(timeout=1)
 
-        self.assertFalse(
-            api.window.destroyed,
-            "destroy() must not happen synchronously -- see exit_app()'s "
-            "own docstring for why that races against pywebview's "
-            "automatic evaluate_js return-value delivery",
-        )
-
-        import time as _time
-
-        _time.sleep(0.4)  # exit_app()'s own 0.3s delay, plus margin
-
+        self.assertFalse(watcher.is_alive())
         self.assertTrue(api.window.destroyed)
-
-    def test_gui_bridge_exit_app_delays_destroy_to_avoid_a_real_hang(self):
-        """exit_app() schedules window.destroy() on a separate timer
-        thread rather than calling it directly in its own execution
-        -- confirmed directly from a real Mac report of a hang on
-        every exit attempt, traced to pywebview's own automatic
-        evaluate_js return-value delivery racing against the window
-        tearing down. Patches threading.Timer itself to confirm the
-        exact delay/target without a real sleep.
-        """
-        from unittest import mock
-
-        api = Api(self.lib, self.store)
-        api.window = mock.Mock()
-
-        with mock.patch("pblearn.gui.bridge.threading.Timer") as m:
-            api.exit_app()
-
-        m.assert_called_once_with(0.3, api.window.destroy)
-        m.return_value.start.assert_called_once_with()
 
     def test_confirm_exit_allows_close_when_clean(self):
         """_confirm_exit allows closing with no confirmation when

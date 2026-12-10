@@ -111,6 +111,29 @@ def _confirm_exit(api):
     )
 
 
+def _wait_and_destroy(api):
+    """Block until :meth:`~pblearn.gui.bridge.Api.exit_app` signals
+    ``api.exit_requested``, then call ``window.destroy()`` -- run on
+    its own daemon thread (started in :func:`main`, below), never
+    invoked through pywebview's js_api bridge itself.
+
+    That last part is the entire reason this exists as a separate
+    thread rather than having ``exit_app()`` just call
+    ``window.destroy()`` directly: see ``exit_app()``'s own docstring
+    for the real hang this was built to remove -- a js_api call's
+    automatic return-value delivery racing against the window it just
+    told to close. A thread that was never itself a js_api call has no
+    such return value to deliver, so there's nothing left to race.
+    Must be a *daemon* thread: the window can also close via the
+    native button alone, with ``exit_app()`` (and so this event) never
+    touched at all, and a non-daemon thread blocked forever on an
+    event nobody will ever set would recreate the exact hang this
+    exists to prevent.
+    """
+    api.exit_requested.wait()
+    api.window.destroy()
+
+
 def main(argv=None):
     """Parse ``--home``, load the real Store/Library, and run the
     window.
@@ -169,6 +192,7 @@ def main(argv=None):
         height=640,
     )
     api.window.events.closing += functools.partial(_confirm_exit, api)
+    threading.Thread(target=_wait_and_destroy, args=(api,), daemon=True).start()
     webview.start(debug=a.debug and not locked)
     server.shutdown()
 
