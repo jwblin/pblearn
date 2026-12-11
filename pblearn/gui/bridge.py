@@ -5,7 +5,6 @@
 import base64
 import os
 import re
-import threading
 import time
 
 from .. import __version__, badge, clone, grading, mint, verify
@@ -207,10 +206,7 @@ class Api:
         (decrypted by :meth:`unlock`, ``None`` for an ordinary home or
         before unlocking), kept around purely so
         :meth:`generate_certificate` can report it without re-reading
-        and re-decrypting ``clone.json``. ``exit_requested`` is a
-        plain :class:`threading.Event`, never touched directly here
-        except to create it -- see :meth:`exit_app` for why closing
-        the window doesn't happen inside a js_api call at all.
+        and re-decrypting ``clone.json``.
 
         For a password-locked clone, ``lib``/``store`` are ``None``
         at construction time (there's no password yet to decrypt
@@ -240,7 +236,6 @@ class Api:
         self._mc_shuffle = {}
         self.dirty_answer = False
         self.dirty_module_settings = False
-        self.exit_requested = threading.Event()
 
     def _refuse_if_clone(self):
         """Return a refusal dict if this is a locked clone, else None.
@@ -2138,51 +2133,67 @@ class Api:
         self.dirty_module_settings = module_settings_dirty
 
     def exit_app(self):
-        """Request that the window close -- just signals
-        ``exit_requested``; never calls ``window.destroy()`` directly,
-        on purpose (see below).
+        """Exit pblearn immediately: ``os._exit(0)``, a hard process
+        termination -- not ``window.destroy()``, not even
+        ``sys.exit()``. This is the third attempt at this one method;
+        see below for why the first two (a fixed delay, then a
+        ``threading.Event`` + dedicated watcher thread) each looked
+        right and then still hung on a real Mac, and why this one
+        actually removes the race rather than just further narrowing
+        it.
 
-        Goes through the exact same ``window.events.closing``
-        confirmation as the native close button -- ``window.destroy()``
-        (called by the dedicated watcher thread
-        :func:`pblearn.gui.__main__.main` starts, once this event is
-        set) still raises that event -- so the rail's Exit button and
-        the window's own close button both ask the same question
-        before anything unsaved is lost.
+        The underlying problem, confirmed directly from a real Mac
+        report of a hang on every exit attempt, then traced through
+        pywebview's own source: every js_api call automatically
+        delivers its return value back to JS afterward over an
+        ``evaluate_js`` round trip (``util.js_bridge_call``, not
+        something this method controls, running on a plain,
+        non-daemon ``Thread`` it spawns for every single js_api
+        call), which needs the webview to still exist when it runs.
+        Anything this method does that leads to the window actually
+        closing races that delivery -- and loses often enough to
+        matter, confirmed directly, twice:
 
-        **Why this doesn't just call ``window.destroy()`` itself**,
-        confirmed directly from a real Mac report of a hang on every
-        exit attempt, then traced through pywebview's own source:
-        every js_api call automatically delivers its return value
-        back to JS afterward over an ``evaluate_js`` round trip
-        (``util.js_bridge_call``, not something this method controls),
-        scheduled onto the GUI thread the exact same way
-        ``window.destroy()``'s own close would be. Destroying the
-        window *inside a js_api call's own execution* schedules the
-        close first and that return-value delivery second -- so by
-        the time the GUI thread gets to ``evaluate_js``, the window
-        (and its webview) are already torn down (confirmed in
-        ``platforms/cocoa.py``'s ``windowWillClose_``, which sets the
-        webview to ``None`` as part of closing). ``evaluate_js`` then
-        fails trying to call a method on that ``None``, so it never
-        reaches its own completion handler -- which never releases
-        the ``Semaphore`` the *original calling thread* (a plain,
-        non-daemon ``Thread`` ``js_bridge_call`` spawns for every
-        single js_api call) is blocked on, hanging that thread
-        forever. Python's own interpreter shutdown then waits on that
-        non-daemon thread indefinitely -- the actual "beachball of
-        death."
+        1. **Destroy synchronously, in this call's own execution**
+           (the original design): guaranteed to lose. Scheduling the
+           window's close happens *before* `js_bridge_call` gets to
+           schedule the return-value delivery, both onto the same GUI
+           thread's run loop, so the close is always processed first.
+        2. **A fixed delay** (``threading.Timer(0.3, ...)``): a
+           guess, not a guarantee, correctly called out directly ("I
+           can imagine whether a third-second delay is enough is
+           dependent on CPU load") before it ever shipped.
+        3. **A ``threading.Event`` + dedicated watcher thread that
+           was never itself invoked through the js_api bridge**
+           (believed, at the time, to remove the race entirely):
+           still raced, in a subtler way this method's own earlier
+           docstring missed. Setting the event wakes the watcher
+           thread *concurrently* with this call's own thread going on
+           to its automatic return-value delivery -- two independent
+           threads, each scheduling their own work onto the same GUI
+           run loop, with no ordering guarantee between them. Usually
+           the calling thread's own immediate continuation wins
+           (explaining why this looked fixed under light testing), but
+           the watcher thread's wake-up-then-schedule can still win
+           the race under different timing -- confirmed directly: the
+           same reporting user hit the identical hang again on this
+           exact design.
 
-        A fixed delay (tried first) sidesteps this most of the time,
-        but is a guess, not a guarantee -- a slow/overloaded machine
-        could still lose the race. Setting a plain
-        :class:`threading.Event` instead removes the timing dependency
-        entirely: this call itself is instant (no js_api round trip
-        for it to race against anything), and the *watcher* thread
-        that actually calls ``window.destroy()`` was never itself
-        invoked through pywebview's js_api bridge, so there is no
-        second automatic return-value delivery for its own call to
-        race against the window closing -- nothing to race at all,
-        regardless of system load.
+        **Why a hard process exit actually removes the race, not just
+        narrows it further**: it doesn't try to win a race against
+        `js_bridge_call`'s own continuation at all -- it ends the
+        *entire process*, mid-function, before `_call()` (the
+        function `js_bridge_call` spawned this call's own thread to
+        run) ever gets back from ``func(*func_params)`` to its own
+        ``window.evaluate_js(...)`` line. There's no return-value
+        delivery left to race against, on any thread, because nothing
+        downstream of this call ever executes again. Safe to do
+        unconditionally here: the confirm-before-losing-unsaved-work
+        question has already been asked and answered, in JS, by the
+        time this is ever called (see ``app.js``'s own Exit handler),
+        and every attempt is already persisted to disk the moment
+        it's recorded (:meth:`pblearn.store.Store.record`), not
+        buffered in memory until some graceful shutdown step -- there
+        is nothing left for a graceful shutdown to protect.
         """
-        self.exit_requested.set()
+        os._exit(0)
