@@ -4363,9 +4363,12 @@ class T(unittest.TestCase):
         missing JDK is an environment problem, not the student's
         fault, and must never affect mastery/struggling state (see
         wiki/decisions/multi-language-code-questions.md). Mocking
-        subprocess.run is the one place a mock is the right tool
-        here, since a real dev/CI environment may or may not have a
-        JDK installed either way -- this test must pass regardless.
+        ``_run_with_timeout`` (the actual compile/run entry point,
+        not the bare ``subprocess.run`` it no longer calls directly
+        -- see that function's own docstring for why) is the one
+        place a mock is the right tool here, since a real dev/CI
+        environment may or may not have a JDK installed either way --
+        this test must pass regardless.
         """
         from unittest import mock
 
@@ -4373,8 +4376,10 @@ class T(unittest.TestCase):
 
         q = self._java_question()
 
-        with mock.patch(
-            "subprocess.run", side_effect=FileNotFoundError("no javac")
+        with mock.patch.object(
+            grading,
+            "_run_with_timeout",
+            side_effect=FileNotFoundError("no javac"),
         ):
             with self.assertRaises(grading.GradingUnavailableError):
                 grading.grade_code(q, "public class Main {}")
@@ -4434,31 +4439,72 @@ class T(unittest.TestCase):
 
     def test_resolve_java_bin_tiers(self):
         """(1) an rc-overridden JDK/JRE home's own bin/<name>, if it
-        exists; (2) <name> discovered on PATH if frozen (today's
-        *unfrozen* behavior, now also available frozen); (3) the
-        bundled JRE if frozen and nothing else resolved; unfrozen
-        with no override, a bare PATH lookup (today's only behavior,
+        exists; (2) $JAVA_HOME/bin/<name>, if set and it exists; (3)
+        <name> discovered on PATH if frozen (today's *unfrozen*
+        behavior, now also available frozen); (4) the bundled JRE if
+        frozen and nothing else resolved; unfrozen with no override
+        and no JAVA_HOME, a bare PATH lookup (today's only behavior,
         unchanged).
+
+        Fixture files are named via ``_exe_name()``, not a bare
+        ``"javac"``/``"java"`` literal -- on Windows a real JDK's own
+        binary is ``javac.exe``, and a test fixture matching the bare
+        name instead would pass while validating nothing real (the
+        actual bug this generalization fixes: the previous version
+        of this test used a bare name, which happened to also match
+        the pre-fix code's own bug, so it never caught that a real
+        Windows JDK's ``bin\\java.exe`` was never actually found by
+        name).
         """
         from unittest import mock
 
         from pblearn import grading
 
-        self.assertEqual(grading._resolve_java_bin("javac", None), "javac")
+        # JAVA_HOME must not leak in from the real environment running
+        # this test -- cleared for every assertion below except the
+        # one that specifically tests it.
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("JAVA_HOME", None)
 
-        jdk_home = os.path.join(self.tmp.name, "jdk")
-        os.makedirs(os.path.join(jdk_home, "bin"))
-        javac_path = os.path.join(jdk_home, "bin", "javac")
-        with open(javac_path, "w") as f:
-            f.write("")
+            self.assertEqual(grading._resolve_java_bin("javac", None), "javac")
 
-        rc_source = {"grading.java.interpreter": jdk_home}
-        self.assertEqual(
-            grading._resolve_java_bin("javac", rc_source), javac_path
-        )
-        # "java" wasn't actually created under jdk_home/bin, so this
-        # falls through past tier 1 even with the override configured.
-        self.assertEqual(grading._resolve_java_bin("java", rc_source), "java")
+            jdk_home = os.path.join(self.tmp.name, "jdk")
+            os.makedirs(os.path.join(jdk_home, "bin"))
+            javac_path = os.path.join(
+                jdk_home, "bin", grading._exe_name("javac")
+            )
+            with open(javac_path, "w") as f:
+                f.write("")
+
+            rc_source = {"grading.java.interpreter": jdk_home}
+            self.assertEqual(
+                grading._resolve_java_bin("javac", rc_source), javac_path
+            )
+            # "java" wasn't actually created under jdk_home/bin, so this
+            # falls through past tier 1 even with the override configured.
+            self.assertEqual(
+                grading._resolve_java_bin("java", rc_source), "java"
+            )
+
+            # Tier 2: JAVA_HOME, checked ahead of PATH/bundled discovery
+            # and regardless of sys.frozen -- confirmed directly as the
+            # real-world fix: a conda-installed JDK sets JAVA_HOME to
+            # its own real JVM, bypassing the launcher shim a bare PATH
+            # lookup would otherwise find (see _run_java's own
+            # docstring for why that shim matters).
+            java_home = os.path.join(self.tmp.name, "java_home")
+            os.makedirs(os.path.join(java_home, "bin"))
+            java_path = os.path.join(
+                java_home, "bin", grading._exe_name("java")
+            )
+            with open(java_path, "w") as f:
+                f.write("")
+            os.environ["JAVA_HOME"] = java_home
+            self.assertEqual(grading._resolve_java_bin("java", None), java_path)
+            # javac wasn't created under java_home/bin either, so this
+            # falls through past tier 2 the same way.
+            self.assertEqual(grading._resolve_java_bin("javac", None), "javac")
+            os.environ.pop("JAVA_HOME", None)
 
         with mock.patch.object(grading.sys, "frozen", True, create=True):
             with mock.patch.object(
@@ -4476,6 +4522,53 @@ class T(unittest.TestCase):
                 self.assertEqual(
                     grading._resolve_java_bin("javac", None), "javac"
                 )
+
+    def test_run_with_timeout_kills_the_whole_process_tree(self):
+        """A regression test for a real bug: a launcher shim that
+        spawns a *child* process and does not exit itself (exactly
+        what conda's java.exe/javac.exe do on Windows, confirmed
+        directly) must not hang _run_with_timeout forever.
+
+        The shim script below spawns a grandchild that inherits the
+        same stdout pipe and just sleeps -- if only the direct child
+        (the shim) were killed, as plain subprocess.run's own timeout
+        handling does, the grandchild would still hold that pipe
+        open and the post-kill communicate() would never see EOF,
+        hanging indefinitely instead of raising TimeoutExpired. This
+        asserts the whole call returns promptly instead -- if the
+        process-tree kill in _kill_process_tree were removed, this
+        test would hang rather than fail, the same symptom the real
+        bug had.
+        """
+        import subprocess
+        import time
+
+        from pblearn import grading
+
+        shim = os.path.join(self.tmp.name, "shim.py")
+        with open(shim, "w", encoding="utf-8") as f:
+            f.write(
+                "import subprocess, sys, time\n"
+                "subprocess.Popen([sys.executable, '-c', "
+                "'import time; time.sleep(60)'])\n"
+                "time.sleep(60)\n"
+            )
+
+        start = time.monotonic()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            grading._run_with_timeout(
+                [grading.sys.executable, shim],
+                capture_output=True,
+                text=True,
+                timeout=1,
+            )
+        elapsed = time.monotonic() - start
+
+        self.assertLess(
+            elapsed,
+            15,
+            "took %.1fs -- the grandchild was likely never killed" % elapsed,
+        )
 
     def test_bundled_bin_unfrozen_returns_bare_name(self):
         """Unfrozen: always the bare name, unconditionally -- there's

@@ -3,6 +3,7 @@
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,22 @@ from .rc import rc_grading_toolchain
 TIMEOUT = 5
 JAVA_COMPILE_TIMEOUT = 10
 JAVA_RUN_TIMEOUT = 5
+
+
+def _exe_name(name):
+    """``name`` with Windows' executable suffix appended.
+
+    Needed anywhere a candidate path is checked with a literal
+    ``os.path.exists()`` rather than resolved via ``PATH`` --
+    ``shutil.which()`` and Windows' own ``CreateProcess`` both
+    consult ``PATHEXT``/append ``.exe`` automatically for a bare
+    name, but a plain filesystem existence check never does, so a
+    real JDK's ``bin\\java.exe`` would otherwise never be found by
+    name alone (confirmed directly: a real Windows JDK install's
+    ``java.exe`` exists under that exact name, not the bare ``java``
+    a naive check would look for).
+    """
+    return name + ".exe" if sys.platform == "win32" else name
 
 
 def bundled_bin(subdir, name):
@@ -123,15 +140,31 @@ def _resolve_java_bin(name, rc_source):
     wiki/decisions/grading-toolchain-resolution.md.
 
     (1) an rc-overridden JDK/JRE home's own ``bin/<name>``, if it
-    exists; (2) ``<name>`` discovered on ``PATH`` if frozen (today's
-    *unfrozen* behavior, now also available when frozen); (3) the
+    exists; (2) ``$JAVA_HOME/bin/<name>``, if set and it exists --
+    confirmed directly as the fix for a real bug: a conda-installed
+    JDK's own ``bin/java.exe`` is a tiny launcher shim that spawns
+    the real JVM as a *child* process, which a plain ``PATH`` lookup
+    (tier 3 below) would still find and invoke, but preferring the
+    real JVM directly here avoids going through that shim at all
+    (see :func:`_run_with_timeout` for the other half of this fix,
+    needed regardless for any other shim-wrapping JDK distribution);
+    (3) ``<name>`` discovered on ``PATH`` if frozen (today's
+    *unfrozen* behavior, now also available when frozen); (4) the
     bundled JRE if frozen and nothing else resolved (today's only
-    frozen behavior); unfrozen with no override, a bare ``PATH``
-    lookup (today's only behavior, unchanged).
+    frozen behavior); unfrozen with no override and no ``JAVA_HOME``,
+    a bare ``PATH`` lookup (today's only behavior, unchanged).
     """
     toolchain = _toolchain_for("java", rc_source)
     if toolchain["interpreter"]:
-        candidate = os.path.join(toolchain["interpreter"], "bin", name)
+        candidate = os.path.join(
+            toolchain["interpreter"], "bin", _exe_name(name)
+        )
+        if os.path.exists(candidate):
+            return candidate
+
+    java_home = os.environ.get("JAVA_HOME")
+    if java_home:
+        candidate = os.path.join(java_home, "bin", _exe_name(name))
         if os.path.exists(candidate):
             return candidate
 
@@ -271,6 +304,63 @@ def _run_python(source, stdin="", rc_source=None):
         return "ok", r.stdout, r.stderr
 
 
+def _kill_process_tree(proc):
+    """Kill ``proc`` and any descendants it spawned, not just ``proc``
+    itself -- see :func:`_run_with_timeout` for why this matters.
+    """
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+            capture_output=True,
+        )
+    else:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    proc.kill()
+
+
+def _run_with_timeout(cmd, input=None, capture_output=False, **kwargs):
+    """Like ``subprocess.run(cmd, ..., timeout=...)``, except a
+    timeout kills the whole process tree, not just ``cmd`` itself.
+
+    Confirmed directly as a real, otherwise-silent hang: a JDK
+    launcher (conda's ``java.exe``/``javac.exe`` on Windows,
+    confirmed directly; plausibly other JDK distributions' own
+    launcher shims elsewhere) can spawn the real JVM as a *child*
+    process rather than exec'ing into it. ``subprocess.run``'s own
+    timeout handling kills only its direct child -- the real JVM is
+    then orphaned, keeps running, and still holds the inherited
+    stdout/stderr pipe write ends open, so the ``communicate()``
+    ``subprocess.run`` does after killing never sees EOF and never
+    returns, hanging grading forever instead of raising
+    ``TimeoutExpired`` -- exactly what a student's infinite Java loop
+    did. Spawning this process's own session/process group (POSIX)
+    lets a single kill reach every descendant; Windows has no
+    equivalent at spawn time, so ``taskkill /T`` (kill the whole
+    process tree by PID) is used instead once a timeout actually
+    fires.
+    """
+    if capture_output:
+        kwargs.setdefault("stdout", subprocess.PIPE)
+        kwargs.setdefault("stderr", subprocess.PIPE)
+    if input is not None:
+        kwargs["stdin"] = subprocess.PIPE
+    if sys.platform != "win32":
+        kwargs.setdefault("start_new_session", True)
+    timeout = kwargs.pop("timeout", None)
+
+    proc = subprocess.Popen(cmd, **kwargs)
+    try:
+        stdout, stderr = proc.communicate(input=input, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_process_tree(proc)
+        proc.communicate()
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+
 def _run_java(source, stdin="", rc_source=None):
     """Compile and run Java source in a fresh directory.
 
@@ -317,7 +407,7 @@ def _run_java(source, stdin="", rc_source=None):
         compile_cmd += ["-cp", cp, "Main.java"]
 
         try:
-            c = subprocess.run(
+            c = _run_with_timeout(
                 compile_cmd,
                 capture_output=True,
                 text=True,
@@ -340,7 +430,7 @@ def _run_java(source, stdin="", rc_source=None):
             return "compile_error", "", c.stderr
 
         try:
-            r = subprocess.run(
+            r = _run_with_timeout(
                 [_resolve_java_bin("java", rc_source), "-cp", cp, "Main"],
                 input=stdin,
                 capture_output=True,
@@ -433,7 +523,7 @@ def _run_java_tests_plain_main(source, tests_body, rc_source=None):
         compile_cmd += ["-cp", cp, "Main.java", "Tests.java"]
 
         try:
-            c = subprocess.run(
+            c = _run_with_timeout(
                 compile_cmd,
                 capture_output=True,
                 text=True,
@@ -456,7 +546,7 @@ def _run_java_tests_plain_main(source, tests_body, rc_source=None):
             return "compile_error", "", c.stderr
 
         try:
-            r = subprocess.run(
+            r = _run_with_timeout(
                 [
                     _resolve_java_bin("java", rc_source),
                     "-ea",
