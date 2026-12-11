@@ -4592,7 +4592,9 @@ class T(unittest.TestCase):
 
         exe_dir = os.path.join(self.tmp.name, "onedir")
         os.makedirs(os.path.join(exe_dir, "tesseract"))
-        binary = os.path.join(exe_dir, "tesseract", "tesseract")
+        binary = os.path.join(
+            exe_dir, "tesseract", grading._exe_name("tesseract")
+        )
         with open(binary, "w") as f:
             f.write("")
 
@@ -4624,7 +4626,9 @@ class T(unittest.TestCase):
         resources_dir = os.path.join(app_root, "Resources")
         os.makedirs(macos_dir)
         os.makedirs(os.path.join(resources_dir, "tesseract"))
-        binary = os.path.join(resources_dir, "tesseract", "tesseract")
+        binary = os.path.join(
+            resources_dir, "tesseract", grading._exe_name("tesseract")
+        )
         with open(binary, "w") as f:
             f.write("")
 
@@ -4663,6 +4667,8 @@ class T(unittest.TestCase):
         be true -- checked directly (os.access), and an empty
         extra_path is trivially writable.
         """
+        import sys
+
         from pblearn import grading
 
         self.assertTrue(grading._extra_path_writable([]))
@@ -4670,6 +4676,16 @@ class T(unittest.TestCase):
         writable_dir = os.path.join(self.tmp.name, "writable")
         os.makedirs(writable_dir)
         self.assertTrue(grading._extra_path_writable([writable_dir]))
+
+        if sys.platform == "win32":
+            # Confirmed directly: os.chmod doesn't make a directory
+            # non-writable on Windows -- only the read-only file
+            # attribute is affected, and it doesn't restrict
+            # directory writes the way POSIX permission bits do, so
+            # os.access(..., W_OK) still returns True regardless.
+            self.skipTest(
+                "os.chmod can't make a directory non-writable on " "Windows"
+            )
 
         readonly_dir = os.path.join(self.tmp.name, "readonly")
         os.makedirs(readonly_dir)
@@ -4930,10 +4946,22 @@ class T(unittest.TestCase):
         q = self._math_expr_question(["2*x + 4"])
         canary_dir = tempfile.mkdtemp()
         canary = os.path.join(canary_dir, "canary.txt")
+        # Forward slashes, not canary's own native separator: this
+        # payload is embedded inside a double-quoted string literal
+        # that's itself tokenized as Python source a second time, by
+        # sympy's parse_expr -- a raw Windows path's backslashes
+        # (e.g. "\Users\...") would be misread as escape sequences
+        # there (confirmed directly: "\U" not followed by 8 hex
+        # digits is an invalid \UXXXXXXXX escape, so the whole
+        # exploit string fails to parse and never runs at all, rather
+        # than demonstrating the limitation this test exists to
+        # document). Forward slashes sidestep that entirely and work
+        # fine as a Windows path too.
+        canary_posix = canary.replace("\\", "/")
 
         ok, fb = grading.grade_math_expr(
             q,
-            '__import__("os").system("echo PWNED > %s")' % canary,
+            '__import__("os").system("echo PWNED > %s")' % canary_posix,
             practice_mode=True,
         )
 

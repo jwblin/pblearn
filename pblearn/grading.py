@@ -62,7 +62,7 @@ def bundled_bin(subdir, name):
     if not getattr(sys, "frozen", False):
         return name
 
-    exe = name + (".exe" if sys.platform == "win32" else "")
+    exe = _exe_name(name)
     exe_dir = os.path.dirname(sys.executable)
     for candidate in (
         os.path.join(exe_dir, subdir, exe),
