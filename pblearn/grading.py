@@ -25,13 +25,36 @@ def bundled_bin(subdir, name):
     checkout, ``pip install``) has no such directory, so this returns
     ``name`` unchanged and callers get the exact same ``PATH``-based
     behavior as before this existed.
+
+    Tries two locations, in order, for exactly this reason: a plain
+    PyInstaller onedir build (``pblearn-cli`` everywhere, and
+    ``pblearn`` itself on Linux/Windows) really does put ``subdir``
+    right next to ``sys.executable``, but macOS's ``BUNDLE()`` step
+    (``pblearn.app`` specifically, confirmed directly from a real
+    user's "Tesseract not installed" report on a macOS binary that
+    *does* bundle it) relocates every ``datas`` entry into
+    ``Contents/Resources/`` instead, one level up and over from
+    ``Contents/MacOS/<executable>`` where ``sys.executable`` actually
+    lives -- the first candidate, matching every other platform/
+    target combination, never exists there, so this project's own
+    `code`/OCR grading silently fell back to an unqualified ``name``
+    (a bare ``PATH`` lookup) and failed with "not installed" on a
+    machine that never needed anything installed, not just for
+    Tesseract but for the bundled JRE the exact same way.
     """
     if not getattr(sys, "frozen", False):
         return name
 
     exe = name + (".exe" if sys.platform == "win32" else "")
-    candidate = os.path.join(os.path.dirname(sys.executable), subdir, exe)
-    return candidate if os.path.exists(candidate) else name
+    exe_dir = os.path.dirname(sys.executable)
+    for candidate in (
+        os.path.join(exe_dir, subdir, exe),
+        os.path.normpath(os.path.join(exe_dir, "..", "Resources", subdir, exe)),
+    ):
+        if os.path.exists(candidate):
+            return candidate
+
+    return name
 
 
 def _toolchain_for(language, rc_source):

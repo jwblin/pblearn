@@ -4477,6 +4477,94 @@ class T(unittest.TestCase):
                     grading._resolve_java_bin("javac", None), "javac"
                 )
 
+    def test_bundled_bin_unfrozen_returns_bare_name(self):
+        """Unfrozen: always the bare name, unconditionally -- there's
+        no bundled anything to look for.
+        """
+        from pblearn import grading
+
+        self.assertEqual(
+            grading.bundled_bin("tesseract", "tesseract"), "tesseract"
+        )
+
+    def test_bundled_bin_finds_a_plain_onedir_layout(self):
+        """Frozen, with the bundled subdir sitting directly next to
+        sys.executable (a plain PyInstaller onedir build --
+        pblearn-cli everywhere, and pblearn itself on Linux/Windows):
+        finds it there, the simpler/original case.
+        """
+        from unittest import mock
+
+        from pblearn import grading
+
+        exe_dir = os.path.join(self.tmp.name, "onedir")
+        os.makedirs(os.path.join(exe_dir, "tesseract"))
+        binary = os.path.join(exe_dir, "tesseract", "tesseract")
+        with open(binary, "w") as f:
+            f.write("")
+
+        with mock.patch.object(
+            grading.sys, "frozen", True, create=True
+        ), mock.patch.object(
+            grading.sys, "executable", os.path.join(exe_dir, "pblearn")
+        ):
+            self.assertEqual(
+                grading.bundled_bin("tesseract", "tesseract"), binary
+            )
+
+    def test_bundled_bin_finds_a_macos_app_bundle_layout(self):
+        """Frozen, with the bundled subdir only reachable via macOS's
+        BUNDLE() relocation (Contents/Resources/, one level up and
+        over from Contents/MacOS/<executable> where sys.executable
+        lives, not sitting directly next to it) -- the real bug,
+        reported directly from a packaged macOS pblearn.app: OCR
+        failed with "Tesseract... not installed", even though
+        Tesseract genuinely was bundled, because the first (onedir)
+        candidate never existed there and nothing else was tried.
+        """
+        from unittest import mock
+
+        from pblearn import grading
+
+        app_root = os.path.join(self.tmp.name, "pblearn.app", "Contents")
+        macos_dir = os.path.join(app_root, "MacOS")
+        resources_dir = os.path.join(app_root, "Resources")
+        os.makedirs(macos_dir)
+        os.makedirs(os.path.join(resources_dir, "tesseract"))
+        binary = os.path.join(resources_dir, "tesseract", "tesseract")
+        with open(binary, "w") as f:
+            f.write("")
+
+        with mock.patch.object(
+            grading.sys, "frozen", True, create=True
+        ), mock.patch.object(
+            grading.sys, "executable", os.path.join(macos_dir, "pblearn")
+        ):
+            self.assertEqual(
+                grading.bundled_bin("tesseract", "tesseract"), binary
+            )
+
+    def test_bundled_bin_falls_back_to_bare_name_when_neither_exists(self):
+        """Frozen, but nothing staged at either candidate location:
+        the bare name, same as unfrozen -- callers already treat this
+        as "fall back to PATH" (see bundled_bin's own docstring).
+        """
+        from unittest import mock
+
+        from pblearn import grading
+
+        exe_dir = os.path.join(self.tmp.name, "empty")
+        os.makedirs(exe_dir)
+
+        with mock.patch.object(
+            grading.sys, "frozen", True, create=True
+        ), mock.patch.object(
+            grading.sys, "executable", os.path.join(exe_dir, "pblearn")
+        ):
+            self.assertEqual(
+                grading.bundled_bin("tesseract", "tesseract"), "tesseract"
+            )
+
     def test_extra_path_writable(self):
         """Every configured directory must be writable for this to
         be true -- checked directly (os.access), and an empty
