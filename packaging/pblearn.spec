@@ -36,6 +36,28 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(SPEC)))
 # a student's own "import numpy" is. "antlr4", not
 # "antlr4-python3-runtime" -- same importable-name-vs-PyPI-name split
 # as sklearn/scikit-learn above.
+#
+# pythonnet needs the exact same explicit treatment, for a different
+# reason, specific to Windows: pywebview's winforms.py backend
+# bridges to .NET via pythonnet's `clr` module, which needs its own
+# Python.Runtime.dll *and* a sibling Python.Runtime.deps.json sitting
+# next to it -- a real user's own Windows binary reproduced exactly
+# this directly ("Failed to resolve Python.Runtime.Loader.Initialize"),
+# confirmed by checking pythonnet's actual wheel contents:
+# PyInstaller's own binary analysis finds and copies the .dll itself
+# (since Python has to load it), but has no way to know about the
+# .deps.json sitting beside it -- that relationship is enforced by
+# .NET's own hosting/dependency-resolution convention, entirely
+# outside Python's import system, so only an explicit collect_all()
+# (data *and* binaries, same as every other entry here) brings both
+# files along together. Unlike everything else in this loop,
+# pythonnet genuinely isn't installed at all outside Windows --
+# pywebview's own dependency on it is marked
+# `sys_platform == "win32"` (confirmed directly in its wheel
+# metadata) -- so it's collected separately, guarded by platform,
+# rather than added to the shared list below: calling collect_all()
+# on a package that was never pip-installed raises, which would
+# otherwise break the macOS/Linux builds that never needed it at all.
 hiddenimports = []
 collected_datas = []
 collected_binaries = []
@@ -48,6 +70,12 @@ for pkg in (
     "antlr4",
 ):
     datas, binaries, imports = collect_all(pkg)
+    collected_datas += datas
+    collected_binaries += binaries
+    hiddenimports += imports
+
+if sys.platform == "win32":
+    datas, binaries, imports = collect_all("pythonnet")
     collected_datas += datas
     collected_binaries += binaries
     hiddenimports += imports
