@@ -16,16 +16,16 @@ Full documentation: https://jwblin.github.io/pblearn/
 
 ## Download packaged binaries
 
-Double-click binaries for v0.1.11 — no Python, Java, or OCR install
+Double-click binaries for v0.1.12 — no Python, Java, or OCR install
 needed; a Java Runtime, Tesseract OCR, and a scientific-computing
 stack (numpy, matplotlib, pandas, scikit-learn) are bundled in.
 
 | OS | Download | Zipped | Unzipped |
 |----|----------|-------:|---------:|
-| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.11.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.11/pblearn-macos-latest-v0.1.11.zip) | 482.3 MB | 1051.4 MB |
-| macOS (Intel) | [pblearn-macos-15-intel-v0.1.11.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.11/pblearn-macos-15-intel-v0.1.11.zip) | 511.4 MB | 1099.0 MB |
-| Windows | [pblearn-windows-latest-v0.1.11.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.11/pblearn-windows-latest-v0.1.11.zip) | 395.8 MB | 852.1 MB |
-| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.11.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.11/pblearn-ubuntu-22.04-v0.1.11.zip) | 488.0 MB | 1132.7 MB |
+| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.12.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.12/pblearn-macos-latest-v0.1.12.zip) | 482.3 MB | 1051.5 MB |
+| macOS (Intel) | [pblearn-macos-15-intel-v0.1.12.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.12/pblearn-macos-15-intel-v0.1.12.zip) | 511.5 MB | 1099.0 MB |
+| Windows | [pblearn-windows-latest-v0.1.12.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.12/pblearn-windows-latest-v0.1.12.zip) | 395.9 MB | 852.1 MB |
+| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.12.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.12/pblearn-ubuntu-22.04-v0.1.12.zip) | 488.0 MB | 1132.7 MB |
 
 All versions: https://github.com/jwblin/pblearn/releases
 
@@ -73,7 +73,7 @@ but it's never required.)
 If you already have your own Python installed and would rather run
 pblearn directly from the command line using it, instead of a
 packaged binary, you can do that on any OS by downloading the source
-code instead: [pblearn-v0.1.11.zip](https://github.com/jwblin/pblearn/archive/refs/tags/v0.1.11.zip)
+code instead: [pblearn-v0.1.12.zip](https://github.com/jwblin/pblearn/archive/refs/tags/v0.1.12.zip)
 (the "Source code (zip)" asset under
 [Releases](https://github.com/jwblin/pblearn/releases)).
 
