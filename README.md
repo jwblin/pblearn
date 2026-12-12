@@ -14,11 +14,43 @@ combined without either source knowing about the other.
 
 Full documentation: https://jwblin.github.io/pblearn/
 
-## Download packaged binaries
+## Install pblearn
+
+**Recommended**: download and run a small installer once; it sets up
+a dedicated [conda](https://conda.io) environment with everything
+pblearn needs (no separate Python/Java/OCR install of your own), and
+leaves a shortcut behind. No command line, before or after.
+
+1. From [Releases](https://github.com/jwblin/pblearn/releases), grab
+   the `pblearn-conda-dist-<your OS>` asset from the most recent
+   release that has one — this artifact family is newer than some
+   older releases, which only have the legacy binary below.
+2. Run it once. It downloads conda (unless you already have
+   Anaconda/Miniconda/Miniforge installed) and builds pblearn's own
+   environment — this can take several minutes and needs network
+   access, so let it finish rather than closing the window partway.
+3. Use the shortcut it leaves behind from then on. **macOS**:
+   `~/Applications/pblearn.app`. **Windows**: the Desktop or Start
+   Menu shortcut. **Linux**: "pblearn" in your application menu, or
+   `~/.pblearn/bin/pblearn-launch` directly.
+
+**macOS only**: the downloaded installer needs the same one-time
+quarantine-clearing step as the legacy binary below
+(`xattr -cr /path/to/pblearn-install`) before its first run — see
+[the docs](https://jwblin.github.io/pblearn/installation.html#macos-clearing-the-quarantine-flag-before-first-launch)
+for the exact command, and a fallback if the installed shortcut
+itself refuses to open afterward (not yet confirmed on real
+hardware whether it needs this too).
+
+See https://jwblin.github.io/pblearn/installation.html for more
+detail on the installation process and dependencies.
+
+## Alternative: the legacy all-in-one binary
 
 Double-click binaries for v0.1.12 — no Python, Java, or OCR install
 needed; a Java Runtime, Tesseract OCR, and a scientific-computing
-stack (numpy, matplotlib, pandas, scikit-learn) are bundled in.
+stack (numpy, matplotlib, pandas, scikit-learn) are bundled in. Kept
+available during the transition to the installer above.
 
 | OS | Download | Zipped | Unzipped |
 |----|----------|-------:|---------:|
@@ -29,7 +61,7 @@ stack (numpy, matplotlib, pandas, scikit-learn) are bundled in.
 
 All versions: https://github.com/jwblin/pblearn/releases
 
-## Installing
+### Installing
 
 1. Unzip the download for your OS.
 2. **macOS**: double-click `pblearn.app`.
