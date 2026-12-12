@@ -10,19 +10,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest = Apple Silicon (arm64), macos-15-intel = Intel
-        # (x86_64) -- a jlinked JRE and the bundled Tesseract binary
-        # are both native-arch, so one mac runner can't cover both Mac
-        # user populations; building both is the honest default
-        # rather than silently dropping Intel Mac users.
+        # macos-15-intel dropped as of 2026-12-12: `brew install
+        # tesseract` hung identically three separate times on this
+        # exact runner image, each for 30-45+ minutes with zero
+        # progress (very likely no prebuilt bottle for this specific
+        # macOS version, forcing a from-source compile every single
+        # run) -- a real, reproducible cost this legacy, being-
+        # phased-out binary isn't worth paying. build-conda-dist's
+        # own matrix (below) keeps macos-15-intel -- that job never
+        # needed Tesseract staged at all, and builds fine there. See
+        # wiki/development/packaging-pyinstaller-ci.md's Follow-on.
+        # This means legacy Intel Mac users lose a binary they
+        # previously had (v0.1.12 and earlier); the conda-distributed
+        # installer (recommended anyway) still covers them fully.
         #
         # macos-13/macos-14 (this matrix's first draft) are retired:
         # macos-13 fully retired 2025-12-04 (a job targeting it just
         # queues forever, never picked up by any runner); macos-14 is
-        # mid-retirement, fully gone 2026-11-02. macos-15-intel is
-        # confirmed a *standard*-tier runner (free on public repos,
-        # unlike a "-large"/"-xlarge" suffix, which requires a paid
-        # plan even on a public repo).
+        # mid-retirement, fully gone 2026-11-02.
         #
         # ubuntu-22.04, not ubuntu-latest (Ubuntu 24.04, glibc 2.39+):
         # a PyInstaller Linux build only runs forward -- a newer-glibc
@@ -36,7 +41,7 @@ jobs:
         # 2027-04-17 -- fine for now, will need its own migration
         # before then, same maintenance category as the macOS labels
         # above.
-        os: [ubuntu-22.04, windows-latest, macos-latest, macos-15-intel]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -211,8 +216,9 @@ jobs:
     # Only on an actual version tag -- a manual workflow_dispatch run
     # has no version to attach a release to, and shouldn't publish
     # one. `needs: [build, build-conda-dist]` already means this is
-    # skipped if any one of the eight matrix jobs failed, not just
-    # the ones that happened to run first.
+    # skipped if any one of the seven matrix jobs failed (3 legacy +
+    # 4 conda-dist, since macos-15-intel dropped out of the legacy
+    # matrix above), not just the ones that happened to run first.
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -266,5 +272,4 @@ jobs:
             pblearn-conda-dist-macos-15-intel-"$GITHUB_REF_NAME".zip \
             pblearn-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
             pblearn-windows-latest-"$GITHUB_REF_NAME".zip \
-            pblearn-macos-latest-"$GITHUB_REF_NAME".zip \
-            pblearn-macos-15-intel-"$GITHUB_REF_NAME".zip
+            pblearn-macos-latest-"$GITHUB_REF_NAME".zip
