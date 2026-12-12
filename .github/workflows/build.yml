@@ -140,13 +140,79 @@ jobs:
           name: pblearn-${{ matrix.os }}
           path: pblearn-${{ matrix.os }}.zip
 
+  build-conda-dist:
+    # Phase 1 of the conda distribution strategy (see
+    # wiki/decisions/conda-distribution.md): a small installer that
+    # creates a pinned conda environment, and a small launcher that
+    # runs the real, unfrozen GUI inside it. No scientific-stack
+    # install, no JDK, no Tesseract staging -- the entire point:
+    # everything pblearn needs gets installed into a conda
+    # environment at install time instead of frozen into a binary.
+    strategy:
+      fail-fast: false
+      matrix:
+        # Same four runners as the `build` job above, for the same
+        # reasons (see that job's own matrix comment) -- these
+        # binaries are much smaller, but a frozen Linux build is
+        # still forward-only on glibc, and Mac still splits by arch.
+        os: [ubuntu-22.04, windows-latest, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install pyinstaller
+
+      # tkinter must already be available in actions/setup-python's
+      # CPython build for the installer's progress window (ui.py) to
+      # import -- expected on all four of these runner images, but
+      # not yet directly confirmed on Linux specifically; an open
+      # risk flagged in the Phase 1 plan (see
+      # wiki/decisions/conda-distribution.md). If this step fails
+      # here, that's the first thing to check.
+      - name: Build the launcher
+        # Built first -- installer.spec embeds this build's own
+        # output (packaging/conda_dist/installer/installer.spec's
+        # own docstring explains why).
+        run: pyinstaller packaging/conda_dist/launcher/launcher.spec
+
+      - run: pyinstaller packaging/conda_dist/installer/installer.spec
+
+      # Only the installer ships as a release asset -- the launcher
+      # has no standalone purpose for an end user; it's consumed
+      # entirely as a payload embedded inside the installer above,
+      # and later copied out to a permanent shortcut location by
+      # install.py's own install_desktop_shortcut().
+      - name: Zip the installer (Linux)
+        if: runner.os == 'Linux'
+        run: zip -j "pblearn-conda-dist-${{ matrix.os }}.zip" dist/pblearn-install
+
+      - name: Zip the installer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cd dist
+          zip -ry "../pblearn-conda-dist-${{ matrix.os }}.zip" pblearn-install.app
+
+      - name: Zip the installer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist\pblearn-install.exe -DestinationPath "pblearn-conda-dist-${{ matrix.os }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pblearn-conda-dist-${{ matrix.os }}
+          path: pblearn-conda-dist-${{ matrix.os }}.zip
+
   release:
-    needs: build
+    needs: [build, build-conda-dist]
     # Only on an actual version tag -- a manual workflow_dispatch run
     # has no version to attach a release to, and shouldn't publish
-    # one. `needs: build` already means this is skipped if any one of
-    # the four matrix jobs failed, not just the ones that happened to
-    # run first.
+    # one. `needs: [build, build-conda-dist]` already means this is
+    # skipped if any one of the eight matrix jobs failed, not just
+    # the ones that happened to run first.
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -173,10 +239,19 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Both artifact families published side by side during the
+        # transition (see wiki/decisions/conda-distribution.md):
+        # the new conda-based installer, recommended, and the
+        # legacy all-in-one binaries, kept until the new ones have
+        # had real-user mileage on all three OSes.
         run: |
           gh release create "$GITHUB_REF_NAME" \
             --title "pblearn $GITHUB_REF_NAME" \
-            --notes "Packaged binaries for Ubuntu, Windows, and macOS (Apple Silicon and Intel)." \
+            --notes "Recommended: pblearn-conda-dist-* -- a small installer that sets up a conda environment, plus a launcher shortcut it leaves behind; see docs/installation.rst. Legacy: pblearn-ubuntu-22.04/windows-latest/macos-* are the older all-in-one binaries, kept during the transition." \
+            pblearn-conda-dist-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
+            pblearn-conda-dist-windows-latest-"$GITHUB_REF_NAME".zip \
+            pblearn-conda-dist-macos-latest-"$GITHUB_REF_NAME".zip \
+            pblearn-conda-dist-macos-15-intel-"$GITHUB_REF_NAME".zip \
             pblearn-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
             pblearn-windows-latest-"$GITHUB_REF_NAME".zip \
             pblearn-macos-latest-"$GITHUB_REF_NAME".zip \
