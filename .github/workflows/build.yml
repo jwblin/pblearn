@@ -224,12 +224,11 @@ jobs:
     # (not just 'success') for this one dry run, since `build`
     # itself is deliberately skipped above -- a bare `if:` here
     # implicitly ANDs with success() across every `needs:` job,
-    # which would otherwise skip this job too. Revert alongside the
-    # other TEMPORARY markers in this file.
-    if: |
-      startsWith(github.ref, 'refs/tags/v') &&
-      needs.build-conda-dist.result == 'success' &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    # which would otherwise skip this job too. Bracket notation
+    # (not `.build-conda-dist`) since a job id with a hyphen isn't a
+    # valid dot-property name in expression syntax. Revert alongside
+    # the other TEMPORARY markers in this file.
+    if: startsWith(github.ref, 'refs/tags/v') && needs['build-conda-dist'].result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
