@@ -244,8 +244,20 @@ jobs:
         # the new conda-based installer, recommended, and the
         # legacy all-in-one binaries, kept until the new ones have
         # had real-user mileage on all three OSes.
+        #
+        # A tag with a "-" suffix (e.g. "v0.1.13-rc1") is marked
+        # --prerelease -- GitHub then neither shows it as "Latest" on
+        # the repo's main page nor sorts it above a real release, so
+        # a CI dry run (testing a new artifact family, say) can't be
+        # mistaken for a finished release the way a bare "v*" tag
+        # would be.
         run: |
+          PRERELEASE_FLAG=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            PRERELEASE_FLAG=(--prerelease)
+          fi
           gh release create "$GITHUB_REF_NAME" \
+            "${PRERELEASE_FLAG[@]}" \
             --title "pblearn $GITHUB_REF_NAME" \
             --notes "Recommended: pblearn-conda-dist-* -- a small installer that sets up a conda environment, plus a launcher shortcut it leaves behind; see docs/installation.rst. Legacy: pblearn-ubuntu-22.04/windows-latest/macos-* are the older all-in-one binaries, kept during the transition." \
             pblearn-conda-dist-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
