@@ -10,7 +10,17 @@ directory when frozen) or this file's own directory (an unfrozen
 import os
 import sys
 
-from .ui import run_installer_ui
+# Absolute, not "from .ui import ...": a PyInstaller-frozen build
+# runs this file as a bare top-level script with no parent package,
+# where a relative import fails outright ("attempted relative
+# import with no known parent package") -- confirmed by actually
+# running the frozen pblearn-install binary on Windows, not assumed;
+# see pblearn/__main__.py's own identical comment/fix. An absolute
+# import resolves the same way under both `python -m
+# conda_dist.installer` (packaging/ is on sys.path either way) and
+# the frozen build (installer.spec's pathex is packaging/, so
+# conda_dist is discoverable and gets bundled in whole).
+from conda_dist.installer.ui import run_installer_ui
 
 
 def _bundled_path(*parts):
