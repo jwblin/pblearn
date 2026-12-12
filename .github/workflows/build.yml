@@ -7,6 +7,13 @@ on:
 
 jobs:
   build:
+    # TEMPORARY: skipped for the v0.1.13-rc2 dry run only, to get a
+    # real published release while macos-15-intel's legacy
+    # `brew install tesseract` is stuck doing a from-source compile.
+    # Revert this `if: false` right after -- the dual-publish design
+    # (see wiki/decisions/conda-distribution.md) is otherwise
+    # unchanged.
+    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -256,15 +263,15 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             PRERELEASE_FLAG=(--prerelease)
           fi
+          # TEMPORARY: legacy pblearn-ubuntu-22.04/windows-latest/
+          # macos-* files dropped from this one release -- the
+          # `build` job producing them is skipped for this dry run
+          # (see its own `if: false` above). Revert together.
           gh release create "$GITHUB_REF_NAME" \
             "${PRERELEASE_FLAG[@]}" \
             --title "pblearn $GITHUB_REF_NAME" \
-            --notes "Recommended: pblearn-conda-dist-* -- a small installer that sets up a conda environment, plus a launcher shortcut it leaves behind; see docs/installation.rst. Legacy: pblearn-ubuntu-22.04/windows-latest/macos-* are the older all-in-one binaries, kept during the transition." \
+            --notes "conda-dist installer dry run (build-conda-dist only; the legacy all-in-one binaries were skipped for this one tag -- see wiki/decisions/conda-distribution.md)." \
             pblearn-conda-dist-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
             pblearn-conda-dist-windows-latest-"$GITHUB_REF_NAME".zip \
             pblearn-conda-dist-macos-latest-"$GITHUB_REF_NAME".zip \
-            pblearn-conda-dist-macos-15-intel-"$GITHUB_REF_NAME".zip \
-            pblearn-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
-            pblearn-windows-latest-"$GITHUB_REF_NAME".zip \
-            pblearn-macos-latest-"$GITHUB_REF_NAME".zip \
-            pblearn-macos-15-intel-"$GITHUB_REF_NAME".zip
+            pblearn-conda-dist-macos-15-intel-"$GITHUB_REF_NAME".zip
