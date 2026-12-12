@@ -42,6 +42,15 @@ for the exact command, and a fallback if the installed shortcut
 itself refuses to open afterward (not yet confirmed on real
 hardware whether it needs this too).
 
+**Windows only, one-time per download**: Windows will likely block
+`pblearn-install.exe` with a blue "Windows protected your PC"
+screen — this is Microsoft Defender SmartScreen reacting to an
+unsigned, unfamiliar binary, not a problem with the app itself.
+Click **"More info"**, then click the **"Run anyway"** button that
+appears, to let it run. See
+[the docs](https://jwblin.github.io/pblearn/installation.html#windows-getting-past-windows-protected-your-pc-on-first-launch)
+for more detail.
+
 See https://jwblin.github.io/pblearn/installation.html for more
 detail on the installation process and dependencies.
 
@@ -96,6 +105,14 @@ window to fill in the exact path automatically, then press Enter;
 including both `pblearn.app` and `pblearn-cli`.) After that,
 double-clicking (or running `pblearn-cli` from a terminal) works
 normally — you only need to do this once per download.
+
+**Windows only, one-time per download**: same SmartScreen screen as
+the installer above -- click **"More info"**, then **"Run anyway"**
+-- the first time you run either `pblearn.exe` or `pblearn-cli.exe`
+(each triggers its own warning once, since they're separate
+binaries). See
+[the docs](https://jwblin.github.io/pblearn/installation.html#windows-getting-past-windows-protected-your-pc-on-first-launch)
+for more detail.
 
 That's it — the GUI opens directly, with no terminal or setup step.
 (A `pblearn-cli`/`pblearn-cli.exe` ships alongside it in the same

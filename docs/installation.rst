@@ -106,6 +106,28 @@ try:
 
 as a fallback before assuming something else is wrong.
 
+.. _windows-smartscreen:
+
+Windows: getting past "Windows protected your PC" on first launch
+--------------------------------------------------------------------
+
+pblearn's Windows binaries (``pblearn.exe``/``pblearn-cli.exe`` for
+the legacy all-in-one build, ``pblearn-install.exe`` for the
+conda-distributed installer) aren't code-signed -- that needs a paid
+code-signing certificate, which this project doesn't have. The
+practical effect: Microsoft Defender SmartScreen shows a blue
+"Windows protected your PC" screen the first time you run a freshly
+downloaded one, since it has no reputation built up for an unsigned,
+rarely-downloaded binary.
+
+Click **"More info"** on that screen, then click the **"Run
+anyway"** button that appears underneath once you do. This is a
+one-time step per binary per download -- the legacy build's two
+separate executables (``pblearn.exe``/``pblearn-cli.exe``) each
+trigger their own warning once, same reasoning as the macOS
+quarantine-flag split above (two separate files, two separate
+first-run checks).
+
 Dependencies by feature
 ------------------------
 
