@@ -220,7 +220,16 @@ jobs:
     # one. `needs: [build, build-conda-dist]` already means this is
     # skipped if any one of the eight matrix jobs failed, not just
     # the ones that happened to run first.
-    if: startsWith(github.ref, 'refs/tags/v')
+    # TEMPORARY: needs.build.result is also accepted as 'skipped'
+    # (not just 'success') for this one dry run, since `build`
+    # itself is deliberately skipped above -- a bare `if:` here
+    # implicitly ANDs with success() across every `needs:` job,
+    # which would otherwise skip this job too. Revert alongside the
+    # other TEMPORARY markers in this file.
+    if: |
+      startsWith(github.ref, 'refs/tags/v') &&
+      needs.build-conda-dist.result == 'success' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
