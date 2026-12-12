@@ -1,0 +1,67 @@
+# packaging/environment.yml
+#
+# Version-pinned conda-forge environment spec for pblearn's GUI,
+# used by packaging/conda_dist/installer/install.py. See
+# wiki/decisions/conda-distribution.md for the full reasoning behind
+# this replacing the all-in-one PyInstaller binary.
+#
+# Built with (or an equivalent `conda env update --prune` -- see
+# install.py's create_environment()):
+#   <conda root>/condabin/conda env create -f environment.yml \
+#       -n <env name> -p <conda root>/envs/<env name>
+#
+# conda-forge only. Strict channel priority is enforced by
+# install.py setting CONDA_CHANNEL_PRIORITY=strict on the
+# subprocess environment for every conda call, NOT by a
+# "channel_priority:" key here -- confirmed directly, conda's own
+# environment.yml parser rejects that key outright
+# ("EnvironmentSectionNotValid ... will be ignored"), it's a
+# .condarc/CLI-only setting. A real earlier test mixed in pkgs/main
+# packages unintentionally when priority wasn't enforced at all,
+# confirmed directly by inspecting the actual solve plan.
+#
+# pywebview and (Windows-only) pythonnet are deliberately NOT listed
+# here. They're pip-installed as a separate step by install.py,
+# strictly AFTER this environment solves and installs -- never
+# interleaved with conda's own solve (conda's solver has no
+# visibility into what pip changes inside the same env, and vice
+# versa). Reasons:
+#   - pythonnet is needed only when sys.platform == "win32", which
+#     this file's syntax can't express per-platform.
+#   - conda-forge's own win-64 pythonnet package is stale (tops out
+#     at a years-old release candidate, confirmed directly against
+#     its real file listing) -- pip's is current and already
+#     confirmed working for the real, unfrozen GUI launch on actual
+#     Windows 11 hardware.
+#   - pywebview IS on conda-forge (noarch) but hit solver conflicts
+#     in one real macOS test; pip for pywebview everywhere keeps one
+#     consistent, validated strategy instead of a per-OS branch.
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.11
+  - numpy
+  - matplotlib
+  - pandas
+  - scikit-learn
+  - sympy=1.14
+  - pytesseract
+  - pillow
+  - cryptography
+  - qrcode
+  - openpyxl
+  - tesseract
+  - openjdk
+  # antlr-python-runtime's required version is coupled EXACTLY to
+  # sympy's own parse_latex() check (an exact startswith() match on
+  # the version string's first two dotted components, not a semver
+  # range). 4.11 is what sympy 1.14.0 demanded when last checked for
+  # real on Windows. Whenever sympy above is bumped, RE-CHECK this
+  # pin -- don't carry the number forward from memory:
+  #   python -c "from sympy.parsing.latex import parse_latex; parse_latex('x')"
+  # with antlr-python-runtime NOT installed; sympy's own ImportError
+  # names the exact required prefix.
+  # Conda-forge package name: antlr-python-runtime. Pip/PyPI name
+  # (not used in this file, only for reference): antlr4-python3-runtime.
+  - antlr-python-runtime=4.11

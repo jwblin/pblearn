@@ -1,0 +1,92 @@
+# -*- mode: python ; coding: utf-8 -*-
+"""PyInstaller spec: builds the conda-distribution installer, a
+single onefile binary with no ``collect_all()`` calls -- nothing it
+bundles lives in this binary itself; every real Python/native
+dependency gets installed into the conda environment instead. See
+packaging/conda_dist/__init__.py for why ``packaging/`` itself must
+never become a real Python package, and why ``pathex`` below points
+at it rather than the repo root.
+
+Must be run *after* launcher.spec has already produced its own
+output -- this spec embeds that build's binary (or, on macOS, its
+whole ``.app``) as data, copied out verbatim by
+install.py's install_desktop_shortcut() at install time. See
+.github/workflows/build.yml's ``build-conda-dist`` job for the build
+order this depends on.
+
+Run from the repo root:
+``pyinstaller packaging/conda_dist/installer/installer.spec``.
+"""
+
+import os
+import sys
+
+block_cipher = None
+packaging_dir = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(SPEC)))
+)
+root = os.path.dirname(packaging_dir)
+
+if sys.platform == "win32":
+    launcher_name = "pblearn-launch.exe"
+elif sys.platform == "darwin":
+    launcher_name = "pblearn-launch.app"
+else:
+    launcher_name = "pblearn-launch"
+
+launcher_built_path = os.path.join(root, "dist", launcher_name)
+
+datas = [
+    (os.path.join(packaging_dir, "environment.yml"), "."),
+]
+
+if os.path.exists(launcher_built_path):
+    datas.append((launcher_built_path, "."))
+# else: a local test build of installer.spec run on its own, without
+# building launcher.spec first -- install.py's own shortcut-
+# placement step would then be given a nonexistent path at install
+# time. Fine for exercising everything else about the installer;
+# CI's build-conda-dist job always builds launcher.spec first for a
+# real release, per that job's own ordering.
+#
+# macOS caveat, unverified (no Mac available to test this on):
+# bundling a whole nested .app directory as onefile EXE() data is
+# unusual -- PyInstaller's data-embedding is not guaranteed to
+# preserve the inner .app's own executable permission bit through
+# the extract-at-runtime round trip the way a plain file copy would.
+# If the installed launcher .app won't launch on a real Mac, check
+# this first before assuming it's a Gatekeeper/quarantine issue (the
+# plan's own already-flagged, separate open risk).
+
+a = Analysis(
+    [os.path.join(packaging_dir, "conda_dist", "installer", "__main__.py")],
+    pathex=[packaging_dir],
+    datas=datas,
+)
+
+pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+
+# icon= is left unset (PyInstaller's default) until a real icon asset
+# exists at these paths -- not a blocker for a first working build.
+_ico = os.path.join(packaging_dir, "icons", "pblearn.ico")
+_icns = os.path.join(packaging_dir, "icons", "pblearn.icns")
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    [],
+    name="pblearn-install",
+    console=False,
+    icon=_ico if os.path.exists(_ico) else None,
+)
+
+if sys.platform == "darwin":
+    app = BUNDLE(
+        exe,
+        name="pblearn-install.app",
+        icon=_icns if os.path.exists(_icns) else None,
+        bundle_identifier="org.pblearn.installer",
+    )

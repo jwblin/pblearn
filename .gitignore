@@ -4,3 +4,5 @@ __pycache__/
 *.swo
 docs/_build/
 .claude/settings.local.json
+/build/
+/dist/

@@ -1,0 +1,376 @@
+"""Core, UI-free installer logic: find-or-install conda, create the
+pinned environment, pip-install the webview stack, then leave a
+permanent shortcut behind.
+
+No ``tkinter``/UI import here -- :mod:`.ui` drives this module from a
+background thread via ``on_progress``/``on_line`` callbacks each
+long-running step takes, keeping this module independently testable
+headless (no display needed).
+"""
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import urllib.request
+
+from ..common import (
+    ENV_NAME,
+    conda_exe,
+    env_exists,
+    env_python,
+    find_existing_conda,
+    isolated_conda_prefix,
+    miniforge_asset_name,
+    read_install_record,
+    resolve_env_name,
+    write_install_record,
+)
+
+MINIFORGE_BASE_URL = (
+    "https://github.com/conda-forge/miniforge/releases/latest/download/"
+)
+
+
+def download_miniforge(dest_dir, on_progress):
+    """Download this machine's Miniforge installer into ``dest_dir``,
+    reporting fractional (0..1) byte progress, and return its path.
+    """
+    os.makedirs(dest_dir, exist_ok=True)
+    name = miniforge_asset_name()
+    dest = os.path.join(dest_dir, name)
+
+    def _hook(block_count, block_size, total_size):
+        """``urlretrieve``'s reporthook signature -- translates to
+        ``on_progress(0..1)``.
+        """
+        if total_size > 0:
+            on_progress(min(block_count * block_size / total_size, 1.0))
+
+    urllib.request.urlretrieve(MINIFORGE_BASE_URL + name, dest, _hook)
+
+    return dest
+
+
+def run_miniforge_installer(installer_path, prefix):
+    """Run the downloaded Miniforge installer silently into
+    ``prefix``.
+
+    POSIX: ``-b`` (batch/non-interactive) ``-p <prefix>`` -- the
+    installer's own documented unattended-install invocation.
+    Windows (NSIS): ``/InstallationType=JustMe`` (never touches
+    another account or needs admin), ``/RegisterPython=0`` (doesn't
+    fight any existing system Python association),
+    ``/AddToPath=0`` (this install is pblearn-dedicated; the
+    launcher finds it via the install record, so it should never
+    leak onto a user's general PATH), ``/S`` (silent),
+    ``/D=<prefix>`` last, no quotes, no trailing backslash (NSIS's
+    own ``/D`` syntax requirement).
+    """
+    if sys.platform == "win32":
+        cmd = [
+            installer_path,
+            "/InstallationType=JustMe",
+            "/RegisterPython=0",
+            "/AddToPath=0",
+            "/S",
+            "/D=" + prefix,
+        ]
+    else:
+        os.chmod(
+            installer_path,
+            os.stat(installer_path).st_mode | stat.S_IEXEC,
+        )
+        cmd = ["bash", installer_path, "-b", "-p", prefix]
+
+    subprocess.run(cmd, check=True)
+
+
+def _run_streaming(cmd, on_line, env=None):
+    """Run ``cmd``, calling ``on_line(text)`` for each stdout/stderr
+    line as it arrives, so a progress window can show real
+    solver/download chatter during the slowest steps instead of a
+    frozen-looking bar. Raises ``CalledProcessError`` on a nonzero
+    exit, same as ``check=True`` would. ``env``, if given, replaces
+    the subprocess's environment entirely (the caller is responsible
+    for layering onto ``os.environ`` itself if it wants to keep it).
+    """
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env=env,
+    )
+    for line in proc.stdout:
+        on_line(line.rstrip())
+    code = proc.wait()
+
+    if code != 0:
+        raise subprocess.CalledProcessError(code, cmd)
+
+
+def _conda_env_vars():
+    """``os.environ``, with ``CONDA_CHANNEL_PRIORITY`` forced to
+    ``"strict"`` for this one subprocess call -- confirmed directly
+    as the correct mechanism: ``environment.yml`` has no
+    ``channel_priority:`` field of its own (conda's own parser
+    rejects it outright, "EnvironmentSectionNotValid"), and this
+    avoids permanently rewriting a reused, pre-existing conda
+    installation's own ``.condarc``.
+    """
+    return dict(os.environ, CONDA_CHANNEL_PRIORITY="strict")
+
+
+def create_environment(root, env_name, environment_yml_path, on_line):
+    """Create or update ``env_name`` under conda installation ``root``
+    from the pinned ``environment.yml``.
+
+    If the environment doesn't exist yet: a plain
+    ``conda env create``. If it already exists (re-running the
+    installer later -- by accident, or deliberately to repair/
+    upgrade -- must not crash): ``conda env update --prune`` instead,
+    idempotent and safe to re-run, handling both "nothing changed"
+    and "a later pblearn release shipped a changed environment.yml"
+    the same way. If ``update`` itself fails (a truly corrupted
+    leftover environment from a prior half-finished install), falls
+    back to removing it and creating fresh.
+    """
+    exe = conda_exe(root)
+    conda_env_vars = _conda_env_vars()
+
+    if not env_exists(root, env_name):
+        _run_streaming(
+            [exe, "env", "create", "-f", environment_yml_path, "-n", env_name],
+            on_line,
+            env=conda_env_vars,
+        )
+        return
+
+    try:
+        _run_streaming(
+            [
+                exe,
+                "env",
+                "update",
+                "-f",
+                environment_yml_path,
+                "-n",
+                env_name,
+                "--prune",
+            ],
+            on_line,
+            env=conda_env_vars,
+        )
+    except subprocess.CalledProcessError:
+        on_line(
+            "Existing pblearn environment looks corrupted -- " "recreating it."
+        )
+        _run_streaming(
+            [exe, "env", "remove", "-n", env_name, "--yes"],
+            on_line,
+            env=conda_env_vars,
+        )
+        _run_streaming(
+            [exe, "env", "create", "-f", environment_yml_path, "-n", env_name],
+            on_line,
+            env=conda_env_vars,
+        )
+
+
+def pip_install_webview_stack(root, env_name, on_line):
+    """``pip install`` ``pywebview`` (+ ``pythonnet`` on Windows) as
+    the final, deliberately-separate-from-conda step -- always
+    strictly after the conda environment is fully solved and
+    created, matching the validated-safe ordering (conda's solver
+    has no visibility into what pip changes inside the same
+    environment, and vice versa).
+    """
+    packages = ["pywebview"]
+    if sys.platform == "win32":
+        packages.append("pythonnet")
+
+    _run_streaming(
+        [env_python(root, env_name), "-m", "pip", "install"] + packages,
+        on_line,
+    )
+
+
+def _ensure_conda_available(root, on_progress, on_line):
+    """Download and silently install Miniforge into ``root`` if it
+    isn't already a usable conda installation there.
+
+    True only for a fresh isolated prefix (or a previously-recorded
+    isolated root that never finished a prior install attempt) --
+    an existing conda ``find_existing_conda()`` detected, or a
+    previously-recorded root that got this far before, always
+    already has ``conda_exe()`` present.
+    """
+    if os.path.exists(conda_exe(root)):
+        return
+
+    on_line("Downloading Miniforge...")
+    download_dir = os.path.join(root, "_download")
+    installer_path = download_miniforge(download_dir, on_progress)
+
+    on_line("Installing Miniforge...")
+    run_miniforge_installer(installer_path, root)
+    shutil.rmtree(download_dir, ignore_errors=True)
+
+
+def _create_environment_reusing_or_isolated(
+    environment_yml_path, on_progress, on_line
+):
+    """First-ever-run environment creation: try to reuse an existing
+    conda installation, falling back to a fresh, isolated Miniforge
+    install if none is found, or if creating the environment against
+    an existing one fails for *any* reason -- too old to support
+    ``channel_priority: strict``, broken/stale configuration, or (the
+    real case that surfaced this fallback's necessity) an old
+    classic-solver conda getting OOM-killed collecting channel
+    metadata on a memory-constrained machine. "Detect and reuse" is a
+    pure optimization with a robust fallback, never a hard
+    requirement. Returns the ``(conda_root, env_name)`` pair actually
+    used, with the environment already created.
+    """
+    reused_root = find_existing_conda()
+
+    if reused_root is not None:
+        candidate_env = resolve_env_name(reused_root)
+        on_line("Found an existing conda install -- trying to reuse it...")
+        try:
+            create_environment(
+                reused_root, candidate_env, environment_yml_path, on_line
+            )
+            return reused_root, candidate_env
+        except subprocess.CalledProcessError:
+            on_line(
+                "Reusing the existing conda install failed -- "
+                "falling back to a dedicated, isolated install."
+            )
+
+    root, env_name = isolated_conda_prefix(), ENV_NAME
+    _ensure_conda_available(root, on_progress, on_line)
+    on_line("Creating the pblearn environment...")
+    create_environment(root, env_name, environment_yml_path, on_line)
+
+    return root, env_name
+
+
+def install_desktop_shortcut(launcher_payload_path):
+    """Copy the bundled, already-built launcher to a permanent,
+    double-clickable location, so the end user never needs to keep
+    the original installer zip around, or touch a command line,
+    before *or after* install.
+
+    Windows: copies to a per-user AppData location, the Desktop, and
+    the Start Menu (a real ``.lnk`` needs COM/``pywin32``, not
+    stdlib -- a plain copied ``.exe`` is the pragmatic v1, a real
+    shortcut a legitimate, separate follow-up). macOS: copies the
+    ``.app`` bundle into ``~/Applications`` -- per-user, no
+    admin/root needed. Linux: copies the launcher ELF under
+    ``~/.pblearn/bin`` and writes a ``.desktop`` entry pointing at it
+    -- the same mechanism ``packaging/install-linux.sh``/
+    ``pblearn.desktop`` already do today, just run automatically
+    here instead of needing a separate manual terminal step.
+    """
+    if sys.platform == "win32":
+        appdata_dir = os.path.join(
+            os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "pblearn"
+        )
+        os.makedirs(appdata_dir, exist_ok=True)
+        shutil.copy2(
+            launcher_payload_path, os.path.join(appdata_dir, "pblearn.exe")
+        )
+
+        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        if os.path.isdir(desktop):
+            shutil.copy2(
+                launcher_payload_path, os.path.join(desktop, "pblearn.exe")
+            )
+
+        start_menu = os.path.join(
+            os.environ.get("APPDATA", ""),
+            "Microsoft",
+            "Windows",
+            "Start Menu",
+            "Programs",
+        )
+        if os.path.isdir(start_menu):
+            shutil.copy2(
+                launcher_payload_path, os.path.join(start_menu, "pblearn.exe")
+            )
+        return
+
+    if sys.platform == "darwin":
+        apps_dir = os.path.expanduser("~/Applications")
+        os.makedirs(apps_dir, exist_ok=True)
+        dest = os.path.join(apps_dir, "pblearn.app")
+        if os.path.isdir(dest):
+            shutil.rmtree(dest)
+        shutil.copytree(launcher_payload_path, dest)
+        return
+
+    bin_dir = os.path.expanduser("~/.pblearn/bin")
+    os.makedirs(bin_dir, exist_ok=True)
+    launcher_dest = os.path.join(bin_dir, "pblearn-launch")
+    shutil.copy2(launcher_payload_path, launcher_dest)
+    os.chmod(launcher_dest, os.stat(launcher_dest).st_mode | stat.S_IEXEC)
+
+    apps_dir = os.path.expanduser("~/.local/share/applications")
+    os.makedirs(apps_dir, exist_ok=True)
+    with open(
+        os.path.join(apps_dir, "pblearn.desktop"), "w", encoding="utf-8"
+    ) as f:
+        f.write(
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=pblearn\n"
+            "Exec=%s\n"
+            "Terminal=false\n" % launcher_dest
+        )
+
+
+def run_install(
+    environment_yml_path, launcher_payload_path, on_progress, on_line
+):
+    """Run the full install sequence end to end: resolve (or reuse) a
+    conda installation and environment name, create/update the
+    environment, pip-install the webview stack, and leave a
+    permanent shortcut behind.
+
+    ``on_progress(0..1)`` is driven only during the Miniforge
+    download itself (the one step with a meaningful byte-count
+    fraction); every other step reports via ``on_line(text)``
+    instead, since conda/pip's own streamed output is the most useful
+    "it's still working" signal during a multi-minute solve.
+
+    A prior run's install record, if any, is trusted as-is -- no
+    re-deciding, no re-detecting, no new name generated, so
+    re-running the installer later is idempotent rather than
+    wasteful or confusing. Only a first-ever run on this machine goes
+    through the reuse-existing-conda-or-install-isolated decision
+    (see :func:`_create_environment_reusing_or_isolated`).
+    """
+    existing_record = read_install_record()
+
+    if existing_record is not None:
+        root, env_name = existing_record
+        _ensure_conda_available(root, on_progress, on_line)
+        on_line("Creating the pblearn environment...")
+        create_environment(root, env_name, environment_yml_path, on_line)
+    else:
+        root, env_name = _create_environment_reusing_or_isolated(
+            environment_yml_path, on_progress, on_line
+        )
+
+    write_install_record(root, env_name)
+
+    on_line("Finishing up...")
+    pip_install_webview_stack(root, env_name, on_line)
+
+    on_line("Setting up a shortcut...")
+    install_desktop_shortcut(launcher_payload_path)
+
+    on_line("Done.")
