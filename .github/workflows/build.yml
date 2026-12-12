@@ -7,13 +7,6 @@ on:
 
 jobs:
   build:
-    # TEMPORARY: skipped for the v0.1.13-rc2 dry run only, to get a
-    # real published release while macos-15-intel's legacy
-    # `brew install tesseract` is stuck doing a from-source compile.
-    # Revert this `if: false` right after -- the dual-publish design
-    # (see wiki/decisions/conda-distribution.md) is otherwise
-    # unchanged.
-    if: false
     strategy:
       fail-fast: false
       matrix:
@@ -220,18 +213,7 @@ jobs:
     # one. `needs: [build, build-conda-dist]` already means this is
     # skipped if any one of the eight matrix jobs failed, not just
     # the ones that happened to run first.
-    # TEMPORARY: needs.build.result is also accepted as 'skipped'
-    # (not just 'success') for this one dry run, since `build`
-    # itself is deliberately skipped above. Two separate things are
-    # needed to make that work, not just one: `always()` leading the
-    # expression, since skip otherwise propagates through `needs:`
-    # unconditionally regardless of what the rest of the expression
-    # says (confirmed directly -- the bracket-notation fix alone
-    # still left this skipped); and bracket notation for
-    # `needs['build-conda-dist']` since a job id with a hyphen isn't
-    # a valid dot-property name. Revert alongside the other
-    # TEMPORARY markers in this file.
-    if: always() && startsWith(github.ref, 'refs/tags/v') && needs['build-conda-dist'].result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -274,15 +256,15 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             PRERELEASE_FLAG=(--prerelease)
           fi
-          # TEMPORARY: legacy pblearn-ubuntu-22.04/windows-latest/
-          # macos-* files dropped from this one release -- the
-          # `build` job producing them is skipped for this dry run
-          # (see its own `if: false` above). Revert together.
           gh release create "$GITHUB_REF_NAME" \
             "${PRERELEASE_FLAG[@]}" \
             --title "pblearn $GITHUB_REF_NAME" \
-            --notes "conda-dist installer dry run (build-conda-dist only; the legacy all-in-one binaries were skipped for this one tag -- see wiki/decisions/conda-distribution.md)." \
+            --notes "Recommended: pblearn-conda-dist-* -- a small installer that sets up a conda environment, plus a launcher shortcut it leaves behind; see docs/installation.rst. Legacy: pblearn-ubuntu-22.04/windows-latest/macos-* are the older all-in-one binaries, kept during the transition." \
             pblearn-conda-dist-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
             pblearn-conda-dist-windows-latest-"$GITHUB_REF_NAME".zip \
             pblearn-conda-dist-macos-latest-"$GITHUB_REF_NAME".zip \
-            pblearn-conda-dist-macos-15-intel-"$GITHUB_REF_NAME".zip
+            pblearn-conda-dist-macos-15-intel-"$GITHUB_REF_NAME".zip \
+            pblearn-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
+            pblearn-windows-latest-"$GITHUB_REF_NAME".zip \
+            pblearn-macos-latest-"$GITHUB_REF_NAME".zip \
+            pblearn-macos-15-intel-"$GITHUB_REF_NAME".zip
