@@ -65,7 +65,23 @@ class _InstallerWindow:
         # directly as confusing on a real Windows run (the window
         # just sat there once "Done." appeared, with nothing in the
         # window itself suggesting how to proceed).
-        self.close_button = ttk.Button(root, text="Close", command=root.destroy)
+        #
+        # os._exit(0), not root.destroy(): a real macOS run reported
+        # the installer process surviving its own error window being
+        # closed, needing SIGKILL (a plain SIGTERM was ignored) --
+        # the exact same class of bug the legacy GUI's own
+        # exit_app() hit three times before a hard os._exit(0) fixed
+        # it for good (see wiki/architecture/gui.md's own Follow-on):
+        # a graceful shutdown path can race or get stuck on something
+        # downstream of the button press, while a hard process exit
+        # can't, by construction. Nothing here is buffered for a
+        # graceful shutdown to flush -- the log file is already
+        # closed by the time this button is ever shown -- so there's
+        # nothing a hard exit loses that root.destroy() would have
+        # saved.
+        self.close_button = ttk.Button(
+            root, text="Close", command=lambda: os._exit(0)
+        )
 
     def set_status(self, text):
         """Updates the single-line status message above the log."""
