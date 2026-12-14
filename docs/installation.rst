@@ -1,27 +1,19 @@
 Installation
 ============
 
-There are three genuinely different ways to run pblearn, and most of
-this page is about how they differ for dependencies — what a
-question can actually import/use when it's auto-graded.
+There are two genuinely different ways to run pblearn today, and
+most of this page is about how they differ for dependencies — what a
+question can actually import/use when it's auto-graded. An earlier,
+now-retired packaged-binary method is covered separately, at the
+bottom of this page, for anyone still using that old download.
 
-Packaged binary, conda-distributed, or running from source
--------------------------------------------------------------
-
-**Packaged binaries** ("frozen") are the double-click `.app`/`.exe`/
-Linux builds described in `README.md
-<https://github.com/jwblin/pblearn>`_'s "Alternative: the legacy
-all-in-one binary" section. Everything pblearn needs — a Python
-runtime, a minimal Java runtime, Tesseract OCR — is bundled inside,
-so a student needs nothing else installed at all. Technically,
-``sys.frozen`` is true inside a PyInstaller build; every "frozen"
-distinction below is really just this one flag. This is the legacy
-distribution method, kept available during a transition period; see
-the recommended alternative below.
+Conda-distributed, or running from source
+---------------------------------------------
 
 **Conda-distributed** ("installer + launcher") is the recommended
 way to install pblearn without a command line: download and run a
-small installer once (see README.md's "Install pblearn" section),
+small installer once (see `README.md
+<https://github.com/jwblin/pblearn>`_'s "Install pblearn" section),
 which creates a dedicated `conda <https://conda.io>`_ environment
 with everything pblearn needs, then leaves a launcher shortcut
 behind. From then on, that shortcut runs the real
@@ -54,51 +46,37 @@ below.
 macOS: clearing the quarantine flag before first launch
 ----------------------------------------------------------
 
-pblearn's macOS binaries are ad-hoc signed (needed just to let them
-run at all on Apple Silicon) but not notarized by Apple — that needs
-a paid Apple Developer Program account, which this project doesn't
-have. The practical effect: the first time you open a freshly
-downloaded ``pblearn.app``, macOS refuses with "pblearn.app can't be
-opened," reacting to the ``com.apple.quarantine`` flag a browser
-puts on anything it downloads. Unlike the milder "unidentified
-developer" warning some unsigned apps get, this one offers no
-"Open Anyway" button anywhere in System Settings → Privacy &
-Security — the quarantine flag has to be cleared directly.
-
-``pblearn.app`` and ``pblearn-cli`` each carry their own independent
-copy of the Python runtime (and so their own independent quarantine
-flag) -- clearing only one leaves the other still quarantined,
-surfacing the same "damaged, can't be opened" refusal the first time
-*it's* run, for its own copy. Clear the whole extracted folder at
-once instead of either binary individually:
+The downloaded installer (and, on macOS, every double-click binary
+pblearn has ever shipped) is ad-hoc signed — needed just to let it
+run at all on Apple Silicon — but not notarized by Apple, which
+needs a paid Apple Developer Program account this project doesn't
+have. The practical effect: the first time you run a freshly
+downloaded ``pblearn-install.app``, macOS refuses to open it,
+reacting to the ``com.apple.quarantine`` flag a browser puts on
+anything it downloads. Unlike the milder "unidentified developer"
+warning some unsigned apps get, this one offers no "Open Anyway"
+button anywhere in System Settings → Privacy & Security — the
+quarantine flag has to be cleared directly:
 
 .. code-block:: console
 
-   $ xattr -cr /path/to/the/extracted/folder
+   $ xattr -cr /path/to/pblearn-install.app
 
-(Type ``xattr -cr `` with a trailing space in Terminal, then drag the
-*extracted folder itself* -- not ``pblearn.app`` -- from Finder into
-the Terminal window to fill in the exact path, rather than typing it
-by hand; ``-r`` is recursive, so one command covers everything
-inside, including both binaries.) This is a one-time step per
-download -- double-clicking (or running ``pblearn-cli`` from a
-terminal) works normally afterward.
+(Type ``xattr -cr `` with a trailing space in Terminal, then drag
+the downloaded ``pblearn-install.app`` itself from Finder into the
+Terminal window to fill in the exact path, rather than typing it by
+hand.) This is a one-time step per download — running it again
+afterward works normally.
 
-**Conda-distributed installer, same first-run issue, one open
-question**: the downloaded ``pblearn-install`` binary itself is ad-
-hoc signed the same way, and needs the exact same ``xattr -cr``
-treatment the first time it's run, for the exact same reason --
-Gatekeeper reacts to the quarantine flag on anything a browser
-downloaded, binary size notwithstanding. What's genuinely
-**unverified** (no Mac available to confirm this on): whether the
-*launcher* shortcut the installer copies into ``~/Applications/
-pblearn.app`` afterward -- written locally by ``shutil.copytree()``,
-never itself downloaded by a browser -- inherits a quarantine flag
-from the installer's own extended attributes, needs no clearing at
-all, or needs its own separate ``xattr -cr`` despite never having
-been downloaded directly. If the installed shortcut refuses to open
-with the same "can't be opened" message after a successful install,
-try:
+**One open question, genuinely unverified** (no Mac available to
+confirm this on): whether the *launcher* shortcut the installer
+copies into ``~/Applications/pblearn.app`` afterward — written
+locally on the machine itself, never downloaded by a browser —
+inherits a quarantine flag from the installer's own extended
+attributes, needs no clearing at all, or needs its own separate
+``xattr -cr`` despite never having been downloaded directly. If the
+installed shortcut refuses to open with the same "can't be opened"
+message after a successful install, try:
 
 .. code-block:: console
 
@@ -111,22 +89,16 @@ as a fallback before assuming something else is wrong.
 Windows: getting past "Windows protected your PC" on first launch
 --------------------------------------------------------------------
 
-pblearn's Windows binaries (``pblearn.exe``/``pblearn-cli.exe`` for
-the legacy all-in-one build, ``pblearn-install.exe`` for the
-conda-distributed installer) aren't code-signed -- that needs a paid
-code-signing certificate, which this project doesn't have. The
-practical effect: Microsoft Defender SmartScreen shows a blue
-"Windows protected your PC" screen the first time you run a freshly
-downloaded one, since it has no reputation built up for an unsigned,
+The downloaded installer (``pblearn-install.exe``) isn't code-signed
+— that needs a paid code-signing certificate, which this project
+doesn't have. The practical effect: Microsoft Defender SmartScreen
+shows a blue "Windows protected your PC" screen the first time you
+run it, since it has no reputation built up for an unsigned,
 rarely-downloaded binary.
 
 Click **"More info"** on that screen, then click the **"Run
 anyway"** button that appears underneath once you do. This is a
-one-time step per binary per download -- the legacy build's two
-separate executables (``pblearn.exe``/``pblearn-cli.exe``) each
-trigger their own warning once, same reasoning as the macOS
-quarantine-flag split above (two separate files, two separate
-first-run checks).
+one-time step per download.
 
 Dependencies by feature
 ------------------------
@@ -134,8 +106,8 @@ Dependencies by feature
 Nothing beyond pblearn's stdlib-only core is needed for ordinary use
 (auto-graded ``mc``/``short``/``code`` questions, handwritten work,
 goals and plans). Extra dependencies are needed only for specific
-features, and only when running from source — a packaged binary or
-a conda-distributed install already bundles all of them:
+features, and only when running from source — a conda-distributed
+install already bundles all of them:
 
 * The GUI (``python3 -m pblearn gui``) needs ``pywebview``.
 * ``code_handwritten`` questions (OCR'ing a photo of handwritten
@@ -145,11 +117,9 @@ a conda-distributed install already bundles all of them:
   ``antlr4-python3-runtime`` (never "latest") if any student might
   type LaTeX instead of plain syntax -- the required pin is coupled
   to the exact ``sympy`` version installed (``sympy``'s own
-  ``parse_latex()`` checks it), so the packaged binary's pin
-  (``==4.10``, for its own bundled ``sympy``) and the conda-
-  distributed environment's pin (``antlr-python-runtime=4.11``, for
-  its newer bundled ``sympy``; see packaging/environment.yml) are
-  deliberately different numbers, not a typo.
+  ``parse_latex()`` checks it); re-check it (see
+  packaging/environment.yml) whenever ``sympy`` is bumped, rather
+  than carrying the number forward from memory.
 * Minting password-locked clones (:doc:`locked-clones`) needs
   ``cryptography``, plus ``qrcode``/``Pillow`` for certificate
   images.
@@ -158,7 +128,7 @@ a conda-distributed install already bundles all of them:
 
 This doesn't cover what a ``code``/``code_handwritten`` question's
 *own* submitted source can import (``numpy``/``matplotlib``/
-``pandas``/``scikit-learn``, bundled for exactly that) — see
+``pandas``/``scikit-learn``) — see
 `Which interpreter/compiler grades a question`_ below. ``math_expr``
 grading resolves its own interpreter through that exact same
 precedence, since it's "run a short Python program with a timeout"
@@ -181,27 +151,6 @@ running a short, pblearn-authored Python program the same way.
 *Which* interpreter/compiler, and what it can additionally import
 beyond its own standard library, is configurable, with this
 precedence:
-
-**Packaged binary (frozen):**
-
-* **Python**: (1) ``grading.python.interpreter`` in
-  :ref:`.pblearnrc <pblearnrc>`, if set; (2) a real ``python3``/
-  ``python`` discovered on ``PATH``, if your machine happens to have
-  one installed; (3) otherwise, the Python bundled inside the binary
-  itself — stdlib plus ``numpy``/``matplotlib``/``pandas``/
-  ``scikit-learn``/``sympy``/``antlr4-python3-runtime`` only, nothing
-  else. (``sympy``/``antlr4`` are there for pblearn's own
-  ``math_expr`` grading script, not student content — tier (3) still
-  has to bundle them even though a student's own ``code`` submission
-  has no reason to import either.)
-* **Java**, and any future compiled/interpreted language: (1)
-  ``grading.java.interpreter`` (a JDK/JRE home directory, the same
-  way ``JAVA_HOME`` conventionally works — one setting covers both
-  ``javac`` and ``java``), if set; (2) discovered on ``PATH``; (3)
-  otherwise, the JRE bundled inside the binary — a minimal one
-  (``java.base``/``jdk.compiler`` modules only), missing parts of a
-  typical JDK's standard library (for example ``java.desktop``/
-  AWT-Swing, ``java.sql``, ``java.xml``).
 
 **Running from source (unfrozen):**
 
@@ -238,3 +187,79 @@ compiled-extension compatibility concern the way mixing two
 different Python builds' installed packages would. See
 :ref:`pblearnrc`'s own entries for ``grading.<language>.interpreter``/
 ``.extra_path`` for the exact setting syntax.
+
+Legacy: the retired packaged binary (v0.1.12)
+-------------------------------------------------
+
+Before the conda-distributed installer above, pblearn shipped as a
+single, double-click ``.app``/``.exe``/Linux build per OS with a
+Python runtime, a minimal Java runtime, and Tesseract OCR all bundled
+directly inside — "frozen," in the sense that ``sys.frozen`` is true
+inside a PyInstaller build. This method was retired as of v0.1.13,
+after real-hardware testing across all three OSes showed the
+all-in-one approach fundamentally fragile to keep maintaining (a
+long tail of platform-specific packaging bugs, culminating in a
+Windows GUI launch failure specific to PyInstaller-freezing that
+real testing confirmed had no practical fix within that approach).
+The last version built this way, **v0.1.12**, remains downloadable
+for anyone still using it; no newer version of it exists or will be
+built.
+
+.. list-table::
+   :header-rows: 1
+
+   * - OS
+     - Zipped
+     - Unzipped
+   * - macOS (Apple Silicon)
+     - 482.3 MB
+     - 1051.5 MB
+   * - macOS (Intel)
+     - 511.5 MB
+     - 1099.0 MB
+   * - Windows
+     - 395.9 MB
+     - 852.1 MB
+   * - Ubuntu / Linux
+     - 488.0 MB
+     - 1132.7 MB
+
+Download: `v0.1.12 release assets
+<https://github.com/jwblin/pblearn/releases/tag/v0.1.12>`_. Unzip,
+then **macOS**: double-click ``pblearn.app``. **Windows**:
+double-click ``pblearn.exe``. **Ubuntu/Linux**: run
+``sh install-linux.sh`` once from inside the extracted folder, then
+launch "pblearn" from your application menu like any other app. A
+``pblearn-cli``/``pblearn-cli.exe`` ships alongside the GUI binary in
+the same folder, for anyone who specifically wants terminal/
+scripting access.
+
+**macOS, one-time per download**: ``pblearn.app`` and ``pblearn-cli``
+each carry their own independent copy of the Python runtime, and so
+their own independent quarantine flag — clearing only one leaves the
+other still quarantined, surfacing the same refusal the first time
+*it's* run, for its own copy. Clear the whole extracted folder at
+once instead of either binary individually:
+``xattr -cr /path/to/the/extracted/folder``.
+
+**Windows, one-time per download**: same SmartScreen screen as the
+current installer (see above) — the two separate executables
+(``pblearn.exe``/``pblearn-cli.exe``) each trigger their own warning
+once, since they're separate files.
+
+**Packaged binary (frozen) toolchain precedence**, for reference:
+
+* **Python**: (1) ``grading.python.interpreter`` in
+  :ref:`.pblearnrc <pblearnrc>`, if set; (2) a real ``python3``/
+  ``python`` discovered on ``PATH``, if your machine happens to have
+  one installed; (3) otherwise, the Python bundled inside the binary
+  itself — stdlib plus ``numpy``/``matplotlib``/``pandas``/
+  ``scikit-learn``/``sympy``/``antlr4-python3-runtime`` only, nothing
+  else.
+* **Java**, and any future compiled/interpreted language: (1)
+  ``grading.java.interpreter`` (a JDK/JRE home directory, the same
+  way ``JAVA_HOME`` conventionally works), if set; (2) discovered on
+  ``PATH``; (3) otherwise, the JRE bundled inside the binary — a
+  minimal one (``java.base``/``jdk.compiler`` modules only), missing
+  parts of a typical JDK's standard library (for example
+  ``java.desktop``/AWT-Swing, ``java.sql``, ``java.xml``).

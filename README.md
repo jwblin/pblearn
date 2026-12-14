@@ -16,15 +16,14 @@ Full documentation: https://jwblin.github.io/pblearn/
 
 ## Install pblearn
 
-**Recommended**: download and run a small installer once; it sets up
-a dedicated [conda](https://conda.io) environment with everything
-pblearn needs (no separate Python/Java/OCR install of your own), and
-leaves a shortcut behind. No command line, before or after.
+Download and run a small installer once; it sets up a dedicated
+[conda](https://conda.io) environment with everything pblearn needs
+(no separate Python/Java/OCR install of your own), and leaves a
+shortcut behind. No command line, before or after.
 
 1. From [Releases](https://github.com/jwblin/pblearn/releases), grab
    the `pblearn-conda-dist-<your OS>` asset from the most recent
-   release that has one — this artifact family is newer than some
-   older releases, which only have the legacy binary below.
+   release.
 2. Run it once. It downloads conda (unless you already have
    Anaconda/Miniconda/Miniforge installed) and builds pblearn's own
    environment — this can take several minutes and needs network
@@ -34,13 +33,24 @@ leaves a shortcut behind. No command line, before or after.
    Menu shortcut. **Linux**: "pblearn" in your application menu, or
    `~/.pblearn/bin/pblearn-launch` directly.
 
-**macOS only**: the downloaded installer needs the same one-time
-quarantine-clearing step as the legacy binary below
-(`xattr -cr /path/to/pblearn-install`) before its first run — see
+**macOS only, one-time per download**: pblearn isn't (yet) notarized
+by Apple, so the first time you run the downloaded installer, macOS
+will likely refuse to open it — this is Gatekeeper reacting to the
+quarantine flag macOS puts on anything downloaded from a browser, not
+a problem with the app itself. Clear it once, from Terminal, before
+running it:
+
+```
+xattr -cr /path/to/pblearn-install.app
+```
+
+(Type `xattr -cr ` with a trailing space, then drag the downloaded
+`pblearn-install.app` itself from Finder into the Terminal window to
+fill in the exact path automatically, then press Enter.) See
 [the docs](https://jwblin.github.io/pblearn/installation.html#macos-clearing-the-quarantine-flag-before-first-launch)
-for the exact command, and a fallback if the installed shortcut
-itself refuses to open afterward (not yet confirmed on real
-hardware whether it needs this too).
+for a fallback if the installed shortcut itself refuses to open
+afterward too (not yet confirmed on real hardware whether it needs
+this separately).
 
 **Windows only, one-time per download**: Windows will likely block
 `pblearn-install.exe` with a blue "Windows protected your PC"
@@ -51,83 +61,17 @@ appears, to let it run. See
 [the docs](https://jwblin.github.io/pblearn/installation.html#windows-getting-past-windows-protected-your-pc-on-first-launch)
 for more detail.
 
-See https://jwblin.github.io/pblearn/installation.html for more
-detail on the installation process and dependencies.
-
-## Alternative: the legacy all-in-one binary
-
-Double-click binaries for v0.1.12 — no Python, Java, or OCR install
-needed; a Java Runtime, Tesseract OCR, and a scientific-computing
-stack (numpy, matplotlib, pandas, scikit-learn) are bundled in. Kept
-available during the transition to the installer above.
-
-| OS | Download | Zipped | Unzipped |
-|----|----------|-------:|---------:|
-| macOS (Apple Silicon) | [pblearn-macos-latest-v0.1.12.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.12/pblearn-macos-latest-v0.1.12.zip) | 482.3 MB | 1051.5 MB |
-| macOS (Intel) | [pblearn-macos-15-intel-v0.1.12.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.12/pblearn-macos-15-intel-v0.1.12.zip) | 511.5 MB | 1099.0 MB |
-| Windows | [pblearn-windows-latest-v0.1.12.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.12/pblearn-windows-latest-v0.1.12.zip) | 395.9 MB | 852.1 MB |
-| Ubuntu / Linux | [pblearn-ubuntu-22.04-v0.1.12.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.12/pblearn-ubuntu-22.04-v0.1.12.zip) | 488.0 MB | 1132.7 MB |
-
-All versions: https://github.com/jwblin/pblearn/releases
-
-### Installing
-
-1. Unzip the download for your OS.
-2. **macOS**: double-click `pblearn.app`.
-   **Windows**: double-click `pblearn.exe`.
-   **Ubuntu/Linux**: run `sh install-linux.sh` once from inside the
-   extracted folder, then launch "pblearn" from your application
-   menu like any other app.
-
-**macOS only, one-time per download**: pblearn isn't (yet) notarized
-by Apple, so the first time you open `pblearn.app`, macOS will
-likely refuse with "pblearn.app can't be opened" — this is Gatekeeper
-reacting to the quarantine flag macOS puts on anything downloaded
-from a browser, not a problem with the app itself, and it won't show
-an "Open Anyway" option the way it does for some other unsigned
-apps. Clear it once, from Terminal, before double-clicking --
-**on the whole extracted folder, not just `pblearn.app` itself**:
-`pblearn.app` and `pblearn-cli` each carry their own independent
-copy of the Python runtime, and so their own independent quarantine
-flag; clearing only `pblearn.app`'s leaves `pblearn-cli` still
-quarantined; the first time it's run directly it shows the same
-"damaged, can't be opened" refusal, just for `pblearn-cli`'s own
-copy instead.
-
-```
-xattr -cr /path/to/the/extracted/folder
-```
-
-(Type `xattr -cr ` with a trailing space, then drag the *extracted
-folder itself* — not `pblearn.app` — from Finder into the Terminal
-window to fill in the exact path automatically, then press Enter;
-`-r` is recursive, so one command covers everything inside,
-including both `pblearn.app` and `pblearn-cli`.) After that,
-double-clicking (or running `pblearn-cli` from a terminal) works
-normally — you only need to do this once per download.
-
-**Windows only, one-time per download**: same SmartScreen screen as
-the installer above -- click **"More info"**, then **"Run anyway"**
--- the first time you run either `pblearn.exe` or `pblearn-cli.exe`
-(each triggers its own warning once, since they're separate
-binaries). See
-[the docs](https://jwblin.github.io/pblearn/installation.html#windows-getting-past-windows-protected-your-pc-on-first-launch)
-for more detail.
-
-That's it — the GUI opens directly, with no terminal or setup step.
-(A `pblearn-cli`/`pblearn-cli.exe` ships alongside it in the same
-folder, for anyone who specifically wants terminal/scripting access,
-but it's never required.)
-
 If you already have your own Python installed and would rather run
-pblearn directly from the command line using it, instead of a
-packaged binary, you can do that on any OS by downloading the source
-code instead: [pblearn-v0.1.12.zip](https://github.com/jwblin/pblearn/archive/refs/tags/v0.1.12.zip)
-(the "Source code (zip)" asset under
-[Releases](https://github.com/jwblin/pblearn/releases)).
+pblearn directly from the command line using it, instead of the
+packaged installer, you can do that on any OS by downloading the
+source code instead — the "Source code (zip)" asset under
+[Releases](https://github.com/jwblin/pblearn/releases), for whichever
+version you want.
 
 See https://jwblin.github.io/pblearn/installation.html for more
-detail on the installation process and dependencies.
+detail on the installation process and dependencies (including the
+now-retired all-in-one packaged binary, last built as v0.1.12, for
+anyone still using that download).
 
 ## Key features
 
