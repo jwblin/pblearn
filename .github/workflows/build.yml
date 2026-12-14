@@ -6,28 +6,36 @@ on:
   workflow_dispatch: {}
 
 jobs:
-  build:
+  build-conda-dist:
+    # The conda distribution strategy (see
+    # wiki/decisions/conda-distribution.md): a small installer that
+    # creates a pinned conda environment, and a small launcher that
+    # runs the real, unfrozen GUI inside it. No scientific-stack
+    # install, no JDK, no Tesseract staging -- the entire point:
+    # everything pblearn needs gets installed into a conda
+    # environment at install time instead of frozen into a binary.
+    #
+    # This replaced a separate `build` job (the legacy all-in-one
+    # PyInstaller binary) entirely as of v0.1.13 -- that job is
+    # retired, not just disabled, once the conda-distributed
+    # installer had real-user mileage on all three OSes (Windows,
+    # macOS, Linux). See wiki/development/packaging-pyinstaller-ci.md
+    # for that binary's own build history and bug tail, and
+    # wiki/decisions/conda-distribution.md for why this replaced it.
     strategy:
       fail-fast: false
       matrix:
-        # macos-15-intel dropped as of 2026-12-12: `brew install
-        # tesseract` hung identically three separate times on this
-        # exact runner image, each for 30-45+ minutes with zero
-        # progress (very likely no prebuilt bottle for this specific
-        # macOS version, forcing a from-source compile every single
-        # run) -- a real, reproducible cost this legacy, being-
-        # phased-out binary isn't worth paying. build-conda-dist's
-        # own matrix (below) keeps macos-15-intel -- that job never
-        # needed Tesseract staged at all, and builds fine there. See
-        # wiki/development/packaging-pyinstaller-ci.md's Follow-on.
-        # This means legacy Intel Mac users lose a binary they
-        # previously had (v0.1.12 and earlier); the conda-distributed
-        # installer (recommended anyway) still covers them fully.
+        # macos-latest = Apple Silicon (arm64), macos-15-intel = Intel
+        # (x86_64) -- these binaries carry no native-arch payload of
+        # their own (everything real gets installed into the conda
+        # environment at install time), but the installer binary
+        # itself is still a compiled PyInstaller executable, so one
+        # Mac runner can't cover both architectures.
         #
-        # macos-13/macos-14 (this matrix's first draft) are retired:
-        # macos-13 fully retired 2025-12-04 (a job targeting it just
-        # queues forever, never picked up by any runner); macos-14 is
-        # mid-retirement, fully gone 2026-11-02.
+        # macos-13/macos-14 are retired: macos-13 fully retired
+        # 2025-12-04 (a job targeting it just queues forever, never
+        # picked up by any runner); macos-14 is mid-retirement, fully
+        # gone 2026-11-02.
         #
         # ubuntu-22.04, not ubuntu-latest (Ubuntu 24.04, glibc 2.39+):
         # a PyInstaller Linux build only runs forward -- a newer-glibc
@@ -41,125 +49,6 @@ jobs:
         # 2027-04-17 -- fine for now, will need its own migration
         # before then, same maintenance category as the macOS labels
         # above.
-        os: [ubuntu-22.04, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: "temurin"
-          java-version: "21"
-
-      - run: pip install pyinstaller numpy matplotlib pandas scikit-learn sympy antlr4-python3-runtime==4.10 pywebview pytesseract pillow cryptography qrcode openpyxl
-
-      - name: Build minimal JRE
-        shell: bash
-        run: |
-          jlink --add-modules java.base,jdk.compiler --output build/jre \
-            --no-header-files --no-man-pages --compress=2
-
-      - name: Stage a Tesseract binary + eng.traineddata (Ubuntu)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update && sudo apt-get install -y tesseract-ocr
-          mkdir -p build/tesseract
-          cp "$(command -v tesseract)" build/tesseract/
-          ldd "$(command -v tesseract)" | awk '{print $3}' | grep '^/' \
-            | xargs -I{} cp -n {} build/tesseract/ || true
-          cp -r /usr/share/tesseract-ocr/*/tessdata build/tesseract/tessdata
-
-      - name: Stage a Tesseract binary + eng.traineddata (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install tesseract
-          mkdir -p build/tesseract
-          cp "$(command -v tesseract)" build/tesseract/
-          cp -r "$(brew --prefix tesseract)/share/tessdata" \
-            build/tesseract/tessdata
-
-      - name: Stage a Tesseract binary + eng.traineddata (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          choco install tesseract --no-progress
-          New-Item -ItemType Directory -Force -Path build/tesseract
-          $tess = (Get-Command tesseract).Source
-          Copy-Item -Path $tess -Destination build/tesseract/
-          # Named params + Join-Path, not "(expr)/literal" -- PowerShell's
-          # argument-mode tokenizer splits on that bare "/" into two
-          # separate positional arguments, overflowing Copy-Item's
-          # Path/Destination pair ("a positional parameter cannot be
-          # found that accepts argument ...").
-          $tessdataSrc = Join-Path (Split-Path $tess) "tessdata"
-          Copy-Item -Path $tessdataSrc -Destination build/tesseract/tessdata -Recurse
-
-      - run: pyinstaller packaging/pblearn.spec
-
-      # Zip dist/ into a single file *here*, on the same runner that
-      # just built it, rather than uploading the raw directory tree
-      # and zipping it later in the release job (ubuntu-latest, a
-      # different OS for every platform but Linux). Root-caused via a
-      # real user's broken download and `codesign --verify --deep
-      # --strict`'s own authoritative output, not guessed: on macOS,
-      # PyInstaller's onedir layout makes `Contents/Resources/
-      # python3.11` a *symlink* to `../Frameworks/python3.11` (so both
-      # search-path conventions find the same files without
-      # duplicating them), and that symlink is part of what
-      # PyInstaller's own ad-hoc codesign step signs. The previous
-      # pipeline (raw `dist/` -> actions/upload-artifact -> downloaded
-      # on ubuntu-latest in the release job -> zipped there) flattens
-      # that symlink into a real duplicated directory somewhere in
-      # that round-trip -- confirmed by `codesign --verify` itself
-      # reporting "file missing: .../Contents/Resources/python3.11"
-      # (the symlink the signature expects) alongside "file added"
-      # entries for real files now sitting where it used to point,
-      # which invalidates the signature and makes Gatekeeper refuse to
-      # open the app at all, with no override shown (ad-hoc signing
-      # was never notarized to begin with, so once the signature
-      # itself stops matching, there's nothing left for Gatekeeper to
-      # fall back to). `-y`/`zip -ry` alone in the release job (tried
-      # first, insufficient) can't fix this -- by the time that step
-      # runs, the symlink is already gone. Zipping immediately after
-      # the build, before the artifact ever leaves this runner, keeps
-      # the symlink intact in the one place it's guaranteed not to be
-      # touched by anything symlink-unaware.
-      - name: Zip the build output (Linux/macOS)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          cd dist
-          zip -ry "../pblearn-${{ matrix.os }}.zip" .
-
-      - name: Zip the build output (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: Compress-Archive -Path dist\* -DestinationPath "pblearn-${{ matrix.os }}.zip"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pblearn-${{ matrix.os }}
-          path: pblearn-${{ matrix.os }}.zip
-
-  build-conda-dist:
-    # Phase 1 of the conda distribution strategy (see
-    # wiki/decisions/conda-distribution.md): a small installer that
-    # creates a pinned conda environment, and a small launcher that
-    # runs the real, unfrozen GUI inside it. No scientific-stack
-    # install, no JDK, no Tesseract staging -- the entire point:
-    # everything pblearn needs gets installed into a conda
-    # environment at install time instead of frozen into a binary.
-    strategy:
-      fail-fast: false
-      matrix:
-        # Same four runners as the `build` job above, for the same
-        # reasons (see that job's own matrix comment) -- these
-        # binaries are much smaller, but a frozen Linux build is
-        # still forward-only on glibc, and Mac still splits by arch.
         os: [ubuntu-22.04, windows-latest, macos-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
@@ -228,13 +117,12 @@ jobs:
           path: pblearn-conda-dist-${{ matrix.os }}.zip
 
   release:
-    needs: [build, build-conda-dist]
+    needs: build-conda-dist
     # Only on an actual version tag -- a manual workflow_dispatch run
     # has no version to attach a release to, and shouldn't publish
-    # one. `needs: [build, build-conda-dist]` already means this is
-    # skipped if any one of the seven matrix jobs failed (3 legacy +
-    # 4 conda-dist, since macos-15-intel dropped out of the legacy
-    # matrix above), not just the ones that happened to run first.
+    # one. `needs: build-conda-dist` already means this is skipped if
+    # any one of the four matrix jobs failed, not just the ones that
+    # happened to run first.
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -245,28 +133,22 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-          pattern: pblearn-*
+          pattern: pblearn-conda-dist-*
 
       - name: Rename each OS's pre-zipped build for release
         # Each artifact is already a single zip file, built and
-        # zipped on its own runner (see the build job's "Zip the
-        # build output" steps) -- nothing to zip here anymore, just
+        # zipped on its own runner (see build-conda-dist's "Zip the
+        # installer" steps) -- nothing to zip here anymore, just
         # give each one its final, version-tagged release filename.
         run: |
           cd artifacts
-          for d in pblearn-*; do
+          for d in pblearn-conda-dist-*; do
             mv "$d"/*.zip "../${d}-${GITHUB_REF_NAME}.zip"
           done
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Both artifact families published side by side during the
-        # transition (see wiki/decisions/conda-distribution.md):
-        # the new conda-based installer, recommended, and the
-        # legacy all-in-one binaries, kept until the new ones have
-        # had real-user mileage on all three OSes.
-        #
         # A tag with a "-" suffix (e.g. "v0.1.13-rc1") is marked
         # --prerelease -- GitHub then neither shows it as "Latest" on
         # the repo's main page nor sorts it above a real release, so
@@ -281,11 +163,8 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             "${PRERELEASE_FLAG[@]}" \
             --title "pblearn $GITHUB_REF_NAME" \
-            --notes "Recommended: pblearn-conda-dist-* -- a small installer that sets up a conda environment, plus a launcher shortcut it leaves behind; see docs/installation.rst. Legacy: pblearn-ubuntu-22.04/windows-latest/macos-* are the older all-in-one binaries, kept during the transition." \
+            --notes "A small installer that sets up a conda environment, plus a launcher shortcut it leaves behind; see docs/installation.rst." \
             pblearn-conda-dist-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
             pblearn-conda-dist-windows-latest-"$GITHUB_REF_NAME".zip \
             pblearn-conda-dist-macos-latest-"$GITHUB_REF_NAME".zip \
-            pblearn-conda-dist-macos-15-intel-"$GITHUB_REF_NAME".zip \
-            pblearn-ubuntu-22.04-"$GITHUB_REF_NAME".zip \
-            pblearn-windows-latest-"$GITHUB_REF_NAME".zip \
-            pblearn-macos-latest-"$GITHUB_REF_NAME".zip
+            pblearn-conda-dist-macos-15-intel-"$GITHUB_REF_NAME".zip
