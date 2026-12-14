@@ -9,6 +9,7 @@ headless (no display needed).
 """
 
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -87,6 +88,28 @@ def run_miniforge_installer(installer_path, prefix):
     subprocess.run(cmd, check=True)
 
 
+_ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]")
+_C0_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def _clean_terminal_text(text):
+    """Strips ANSI escape sequences and other C0 control characters
+    (backspace included) from ``text``, keeping only printable
+    characters plus ordinary whitespace.
+
+    conda's own progress spinner (``Verifying transaction: |/-\\``)
+    animates in place on a real terminal via exactly this combination
+    -- cursor-hide/color CSI sequences plus backspace characters
+    erasing and redrawing the spinner glyph -- confirmed directly on
+    a real Windows run of ``pblearn-install``: a plain ``tkinter.Text``
+    widget has no concept of either, so it inserts them as literal
+    control characters, which Windows' font fallback then renders as
+    unreadable box/private-use-area glyphs instead of silently
+    discarding them the way a real terminal emulator would.
+    """
+    return _C0_CONTROL_RE.sub("", _ANSI_CSI_RE.sub("", text))
+
+
 def _run_streaming(cmd, on_line, env=None):
     """Run ``cmd``, calling ``on_line(text)`` for each stdout/stderr
     line as it arrives, so a progress window can show real
@@ -104,7 +127,9 @@ def _run_streaming(cmd, on_line, env=None):
         env=env,
     )
     for line in proc.stdout:
-        on_line(line.rstrip())
+        cleaned = _clean_terminal_text(line.rstrip())
+        if cleaned:
+            on_line(cleaned)
     code = proc.wait()
 
     if code != 0:
