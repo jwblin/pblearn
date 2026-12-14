@@ -283,7 +283,44 @@ def _create_environment_reusing_or_isolated(
     return root, env_name
 
 
-def install_desktop_shortcut(launcher_payload_path):
+def _windows_desktop_path():
+    """The user's *real* Desktop folder on Windows.
+
+    Deliberately not ``os.path.join(os.path.expanduser("~"),
+    "Desktop")`` -- that guess breaks outright for a large, common
+    population of real machines: Windows 11 (notably Windows 11
+    Home, where OneDrive's own setup flow enables this by default)
+    frequently redirects Desktop into OneDrive
+    (``~\\OneDrive\\Desktop``), confirmed directly on a real
+    machine, where the naive guess pointed at a directory that
+    doesn't exist at all. The registry's own ``User Shell Folders``
+    key is what Windows itself and real Windows applications use to
+    resolve the current Desktop location, honoring any redirection
+    (OneDrive's or a administrator-configured folder-redirection
+    policy's); reading it directly avoids a ``pywin32``/``ctypes``
+    dependency for the one value needed here. Falls back to the
+    naive guess only if the registry read fails for any reason
+    (e.g. a non-standard Windows configuration missing this key) --
+    a fallback, not the primary mechanism, the inverse of before.
+    """
+    import winreg
+
+    fallback = os.path.join(os.path.expanduser("~"), "Desktop")
+
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer"
+            r"\User Shell Folders",
+        ) as key:
+            value, _ = winreg.QueryValueEx(key, "Desktop")
+    except OSError:
+        return fallback
+
+    return os.path.expandvars(value) or fallback
+
+
+def install_desktop_shortcut(launcher_payload_path, on_line):
     """Copy the bundled, already-built launcher to a permanent,
     double-clickable location, so the end user never needs to keep
     the original installer zip around, or touch a command line,
@@ -299,6 +336,14 @@ def install_desktop_shortcut(launcher_payload_path):
     -- the same mechanism ``packaging/install-linux.sh``/
     ``pblearn.desktop`` already do today, just run automatically
     here instead of needing a separate manual terminal step.
+
+    Every copy destination reports its own outcome via ``on_line``,
+    success or skip -- a silent ``if os.path.isdir(...):`` guard
+    around the Desktop copy once hid a real bug (the Desktop path
+    itself was wrong, not legitimately absent) behind what looked
+    like a deliberate, quiet no-op; confirmed directly on a real
+    machine where the Desktop copy never happened and nothing in
+    the installer's own log said so.
     """
     if sys.platform == "win32":
         appdata_dir = os.path.join(
@@ -308,11 +353,19 @@ def install_desktop_shortcut(launcher_payload_path):
         shutil.copy2(
             launcher_payload_path, os.path.join(appdata_dir, "pblearn.exe")
         )
+        on_line("Shortcut saved to %s" % appdata_dir)
 
-        desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+        desktop = _windows_desktop_path()
         if os.path.isdir(desktop):
             shutil.copy2(
                 launcher_payload_path, os.path.join(desktop, "pblearn.exe")
+            )
+            on_line("Desktop shortcut added.")
+        else:
+            on_line(
+                "Could not find your Desktop folder (%s) -- skipping "
+                "the Desktop shortcut; the Start Menu one and %s "
+                "still work." % (desktop, appdata_dir)
             )
 
         start_menu = os.path.join(
@@ -326,6 +379,12 @@ def install_desktop_shortcut(launcher_payload_path):
             shutil.copy2(
                 launcher_payload_path, os.path.join(start_menu, "pblearn.exe")
             )
+            on_line("Start Menu shortcut added.")
+        else:
+            on_line(
+                "Could not find your Start Menu folder (%s) -- "
+                "skipping that shortcut." % start_menu
+            )
         return
 
     if sys.platform == "darwin":
@@ -335,6 +394,7 @@ def install_desktop_shortcut(launcher_payload_path):
         if os.path.isdir(dest):
             shutil.rmtree(dest)
         shutil.copytree(launcher_payload_path, dest)
+        on_line("pblearn.app added to %s" % apps_dir)
         return
 
     bin_dir = os.path.expanduser("~/.pblearn/bin")
@@ -355,6 +415,7 @@ def install_desktop_shortcut(launcher_payload_path):
             "Exec=%s\n"
             "Terminal=false\n" % launcher_dest
         )
+    on_line("pblearn added to your application menu.")
 
 
 def run_install(
@@ -396,6 +457,6 @@ def run_install(
     pip_install_webview_stack(root, env_name, on_line)
 
     on_line("Setting up a shortcut...")
-    install_desktop_shortcut(launcher_payload_path)
+    install_desktop_shortcut(launcher_payload_path, on_line)
 
     on_line("Done.")
