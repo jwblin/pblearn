@@ -222,6 +222,68 @@ def pip_install_webview_stack(root, env_name, on_line):
     )
 
 
+def pip_install_pblearn(root, env_name, pblearn_source_path, on_line):
+    """``pip install``s pblearn's own source tree into the newly
+    created environment.
+
+    This is the one package ``environment.yml`` deliberately never
+    lists -- it's this repo's own code, not a conda-forge dependency
+    -- but a real Windows install otherwise completing successfully
+    while leaving this step out entirely went unnoticed through
+    every round of local testing (which only checked that the
+    installer/launcher binaries themselves ran without crashing, not
+    that the real GUI they're supposed to launch actually comes up)
+    until a real end-to-end run surfaced
+    ``ModuleNotFoundError: No module named 'pblearn'`` the moment the
+    launcher tried to start it. ``--no-build-isolation``: the
+    environment's own ``setuptools`` (already present via
+    conda-forge's ``python`` package) builds the wheel directly,
+    avoiding a second, redundant network fetch of ``setuptools``/
+    ``wheel`` into a throwaway build environment for a package this
+    small.
+    """
+    _run_streaming(
+        [
+            env_python(root, env_name),
+            "-m",
+            "pip",
+            "install",
+            "--no-build-isolation",
+            pblearn_source_path,
+        ],
+        on_line,
+    )
+
+
+def verify_pblearn_importable(root, env_name):
+    """Raises ``RuntimeError`` with the real traceback text if
+    ``pblearn.gui`` still can't be imported in the environment just
+    set up, so a broken install is reported loudly and immediately,
+    rather than only ever discovered later, silently, when the
+    launcher's own GUI process exits with no window and nothing
+    else to show for it.
+
+    ``-I`` (isolated mode), same reason ``grading.py``'s own
+    unfrozen code path always uses it: without it, this check could
+    pass for the wrong reason if the installer's own current working
+    directory happens to contain an unrelated ``pblearn/`` directory
+    (Python always puts the current directory on ``sys.path``
+    otherwise) -- confirmed directly, this exact false pass happened
+    while testing this very function from this repo's own root.
+    """
+    result = subprocess.run(
+        [env_python(root, env_name), "-I", "-c", "import pblearn.gui"],
+        capture_output=True,
+        text=True,
+    )
+
+    if result.returncode != 0:
+        raise RuntimeError(
+            "pblearn was installed, but importing pblearn.gui still "
+            "fails in the new environment:\n" + result.stderr
+        )
+
+
 def _ensure_conda_available(root, on_progress, on_line):
     """Download and silently install Miniforge into ``root`` if it
     isn't already a usable conda installation there.
@@ -419,12 +481,17 @@ def install_desktop_shortcut(launcher_payload_path, on_line):
 
 
 def run_install(
-    environment_yml_path, launcher_payload_path, on_progress, on_line
+    environment_yml_path,
+    pblearn_source_path,
+    launcher_payload_path,
+    on_progress,
+    on_line,
 ):
     """Run the full install sequence end to end: resolve (or reuse) a
     conda installation and environment name, create/update the
-    environment, pip-install the webview stack, and leave a
-    permanent shortcut behind.
+    environment, pip-install pblearn itself plus the webview stack,
+    verify the result actually imports, and leave a permanent
+    shortcut behind.
 
     ``on_progress(0..1)`` is driven only during the Miniforge
     download itself (the one step with a meaningful byte-count
@@ -453,8 +520,14 @@ def run_install(
 
     write_install_record(root, env_name)
 
+    on_line("Installing pblearn...")
+    pip_install_pblearn(root, env_name, pblearn_source_path, on_line)
+
     on_line("Finishing up...")
     pip_install_webview_stack(root, env_name, on_line)
+
+    on_line("Verifying the install...")
+    verify_pblearn_importable(root, env_name)
 
     on_line("Setting up a shortcut...")
     install_desktop_shortcut(launcher_payload_path, on_line)

@@ -1,0 +1,7 @@
+# Backs up pyproject.toml's [tool.setuptools.package-data] glob
+# patterns with the more universally-supported recursive-include
+# directive, for the arbitrarily-nested module/question files under
+# pblearn/modules/ -- see pyproject.toml's own header comment for
+# why this packaging metadata exists at all.
+recursive-include pblearn/modules *
+recursive-include pblearn/gui/static *

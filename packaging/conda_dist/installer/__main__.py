@@ -1,10 +1,11 @@
 """Entry point PyInstaller builds ``installer.spec`` from.
 
-Resolves the two data files ``installer.spec`` bundles alongside this
-binary -- ``environment.yml`` and the already-built launcher payload
--- relative to ``sys._MEIPASS`` (PyInstaller's own extraction
-directory when frozen) or this file's own directory (an unfrozen
-``python -m`` run, for local testing).
+Resolves the data ``installer.spec`` bundles alongside this binary
+-- ``environment.yml``, pblearn's own source tree (``pblearn_src``),
+and the already-built launcher payload -- relative to
+``sys._MEIPASS`` (PyInstaller's own extraction directory when
+frozen) or this file's own directory (an unfrozen ``python -m`` run,
+for local testing).
 """
 
 import os
@@ -32,10 +33,11 @@ def _bundled_path(*parts):
 
 
 def main():
-    """Runs the installer UI against the bundled ``environment.yml``
-    and launcher payload.
+    """Runs the installer UI against the bundled ``environment.yml``,
+    pblearn source tree, and launcher payload.
     """
     environment_yml_path = _bundled_path("environment.yml")
+    pblearn_source_path = _bundled_path("pblearn_src")
     if sys.platform == "win32":
         launcher_name = "pblearn-launch.exe"
     elif sys.platform == "darwin":
@@ -47,7 +49,9 @@ def main():
     else:
         launcher_name = "pblearn-launch"
     launcher_payload_path = _bundled_path(launcher_name)
-    run_installer_ui(environment_yml_path, launcher_payload_path)
+    run_installer_ui(
+        environment_yml_path, pblearn_source_path, launcher_payload_path
+    )
 
 
 if __name__ == "__main__":

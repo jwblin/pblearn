@@ -1,0 +1,35 @@
+# Exists so the conda-distribution installer can `pip install` this
+# repo's own pblearn/ source tree into the conda environment it
+# creates -- environment.yml deliberately only lists conda-forge
+# dependencies, never pblearn itself (there is no conda-forge
+# package for this project's own code). See
+# packaging/conda_dist/installer/install.py's pip_install_pblearn()
+# and wiki/decisions/conda-distribution.md's Follow-on on a real
+# Windows install that otherwise completed successfully while
+# silently skipping this step entirely.
+#
+# Deliberately minimal: no [project.dependencies] (pblearn's core is
+# stdlib-only by design; every optional feature's own dependency is
+# already installed separately, by environment.yml for the conda-
+# distributed path), no readme/license file references (so this
+# file plus the pblearn/ directory alone, the only two things the
+# installer actually bundles, are enough to build from -- no need to
+# also bundle README.md/LICENSE just to satisfy a metadata field).
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pblearn"
+dynamic = ["version"]
+description = "A local, proficiency-based ('mastery') learning tool."
+requires-python = ">=3.8"
+
+[tool.setuptools.dynamic]
+version = {attr = "pblearn.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["pblearn*"]
+
+[tool.setuptools.package-data]
+pblearn = ["modules/**/*", "gui/static/*"]

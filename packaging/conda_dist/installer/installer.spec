@@ -38,6 +38,14 @@ launcher_built_path = os.path.join(root, "dist", launcher_name)
 
 datas = [
     (os.path.join(packaging_dir, "environment.yml"), "."),
+    # pblearn's own source tree, plus the packaging metadata
+    # install.py's pip_install_pblearn() needs to `pip install` it
+    # into the conda environment -- environment.yml only lists
+    # conda-forge dependencies, never pblearn itself. See
+    # pyproject.toml's own header comment at the repo root.
+    (os.path.join(root, "pblearn"), "pblearn_src/pblearn"),
+    (os.path.join(root, "pyproject.toml"), "pblearn_src"),
+    (os.path.join(root, "MANIFEST.in"), "pblearn_src"),
 ]
 
 if os.path.exists(launcher_built_path):
