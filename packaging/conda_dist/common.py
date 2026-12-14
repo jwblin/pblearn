@@ -63,6 +63,32 @@ def install_record_path():
     return os.path.join(_pblearn_state_dir(), "install.json")
 
 
+def install_log_path():
+    """Path to a persistent, plain-text copy of everything the
+    installer's own progress window showed -- conda/pip output
+    included -- so a failed or silently-incomplete install can still
+    be diagnosed after the window itself is closed. A real Windows
+    install once completed looking entirely normal while actually
+    leaving a broken environment behind (``pblearn`` itself was
+    never installed into it); the window's own in-memory log doesn't
+    survive being closed, which this file is for.
+    """
+    return os.path.join(_pblearn_state_dir(), "install.log")
+
+
+def launcher_log_path():
+    """Path to a persistent, plain-text log of the launcher's own
+    ``conda run`` invocation -- stdout and stderr both, since the
+    launcher has no console to show either in. A silent failure
+    there (the real GUI process exiting with an error) previously
+    looked identical to "the user didn't double-click anything" from
+    the outside -- confirmed directly on a real Windows machine,
+    where ``pblearn.exe`` ran, exited, and showed absolutely nothing,
+    for a real, underlying ``ModuleNotFoundError``.
+    """
+    return os.path.join(_pblearn_state_dir(), "launcher.log")
+
+
 def read_install_record():
     """The previously-written ``(conda_root, env_name)`` pair, or
     ``None`` if no install has completed on this machine yet.

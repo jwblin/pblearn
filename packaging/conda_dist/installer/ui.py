@@ -13,11 +13,13 @@ the main thread's own `tkinter` event loop -- never touched directly
 from the background thread, since `tkinter` is not thread-safe.
 """
 
+import os
 import queue
 import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from ..common import install_log_path
 from .install import run_install
 
 _POLL_MS = 100
@@ -82,31 +84,63 @@ class _InstallerWindow:
         the user's attention even if they've looked away from the
         log.
         """
-        messagebox.showerror("pblearn install failed", message)
+        messagebox.showerror(
+            "pblearn install failed",
+            message + "\n\nFull log: " + install_log_path(),
+        )
 
 
-def run_installer_ui(environment_yml_path, launcher_payload_path):
+def run_installer_ui(
+    environment_yml_path, pblearn_source_path, launcher_payload_path
+):
     """Opens the progress window and runs the installer in a
     background thread, blocking until the window is closed.
+
+    Every line also goes to a persistent log file
+    (:func:`common.install_log_path`) as it arrives, not just the
+    window's own in-memory, closed-when-the-window-closes log --
+    confirmed directly as a real gap: a real Windows run completed
+    looking entirely normal while silently leaving a broken
+    environment behind, discoverable afterward only because a
+    separate diagnostic pass happened to still have the window's own
+    log visible at the time.
     """
     root = tk.Tk()
     window = _InstallerWindow(root)
     events = queue.Queue()
+    log_path = install_log_path()
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    log_file = open(log_path, "w", encoding="utf-8")
 
     def worker():
         """Runs the headless install, posting every status update
-        onto ``events`` instead of touching any widget directly.
+        onto ``events`` instead of touching any widget directly, and
+        writing it straight to ``log_file`` too.
         """
+
+        def on_line(text):
+            """Relays one line of install output to both the log
+            file and the progress window.
+            """
+            log_file.write(text + "\n")
+            log_file.flush()
+            events.put(("line", text))
+
         try:
             run_install(
                 environment_yml_path,
+                pblearn_source_path,
                 launcher_payload_path,
                 on_progress=lambda frac: events.put(("progress", frac)),
-                on_line=lambda text: events.put(("line", text)),
+                on_line=on_line,
             )
             events.put(("done", None))
         except Exception as exc:  # noqa: BLE001 -- surfaced to the user
+            log_file.write("ERROR: %s\n" % exc)
+            log_file.flush()
             events.put(("error", str(exc)))
+        finally:
+            log_file.close()
 
     def poll():
         """Drains whatever events arrived since the last poll and
