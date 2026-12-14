@@ -34,18 +34,34 @@ def _bundled_path(*parts):
 
 def main():
     """Runs the installer UI against the bundled ``environment.yml``,
-    pblearn source tree, and launcher payload.
+    pblearn source tree, and launcher payload -- or, given
+    ``-h``/``--help``, prints usage and returns without starting a
+    real install. Confirmed directly as a real gap on a real macOS
+    run: a user trying ``--help`` first, to read the installer's own
+    options before committing to anything, instead got a full,
+    unstoppable install start with no warning.
     """
+    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
+        print(
+            "pblearn-install: sets up a conda environment and a "
+            "launcher shortcut for pblearn.\n"
+            "Takes no options -- just run it."
+        )
+        return
+
     environment_yml_path = _bundled_path("environment.yml")
     pblearn_source_path = _bundled_path("pblearn_src")
     if sys.platform == "win32":
         launcher_name = "pblearn-launch.exe"
     elif sys.platform == "darwin":
-        # A whole .app bundle (a directory, built by launcher.spec's
-        # own BUNDLE()), not a single file -- see
-        # install_desktop_shortcut()'s darwin branch, which
-        # shutil.copytree()s this path as-is.
-        launcher_name = "pblearn-launch.app"
+        # A flat zip of the whole .app, not the .app directory
+        # itself -- see installer.spec's own comment for why
+        # (PyInstaller's onefile runtime extraction silently losing
+        # the bundle's internal symlinks, confirmed on a real macOS
+        # install). install_desktop_shortcut()'s darwin branch
+        # extracts this zip rather than shutil.copytree()ing a
+        # directory.
+        launcher_name = "pblearn-launch-app.zip"
     else:
         launcher_name = "pblearn-launch"
     launcher_payload_path = _bundled_path(launcher_name)

@@ -8,11 +8,12 @@ never become a real Python package, and why ``pathex`` below points
 at it rather than the repo root.
 
 Must be run *after* launcher.spec has already produced its own
-output -- this spec embeds that build's binary (or, on macOS, its
-whole ``.app``) as data, copied out verbatim by
-install.py's install_desktop_shortcut() at install time. See
-.github/workflows/build.yml's ``build-conda-dist`` job for the build
-order this depends on.
+output (and, on macOS, after build.yml's own "Zip the launcher .app
+for embedding" step) -- this spec embeds that build's binary (a
+single flat zip of the whole ``.app``, on macOS) as data, copied or
+extracted out by install.py's install_desktop_shortcut() at install
+time. See .github/workflows/build.yml's ``build-conda-dist`` job for
+the build order this depends on.
 
 Run from the repo root:
 ``pyinstaller packaging/conda_dist/installer/installer.spec``.
@@ -30,7 +31,14 @@ root = os.path.dirname(packaging_dir)
 if sys.platform == "win32":
     launcher_name = "pblearn-launch.exe"
 elif sys.platform == "darwin":
-    launcher_name = "pblearn-launch.app"
+    # A flat zip of the whole .app, not the .app directory itself --
+    # see this spec's own module docstring and build.yml's "Zip the
+    # launcher .app for embedding" step for why: a real macOS install
+    # found the bundled .app directory simply missing at runtime
+    # despite a clean, error-free CI build, very likely PyInstaller's
+    # own onefile runtime extraction failing silently on the .app
+    # bundle's internal symlinks.
+    launcher_name = "pblearn-launch-app.zip"
 else:
     launcher_name = "pblearn-launch"
 
@@ -51,20 +59,11 @@ datas = [
 if os.path.exists(launcher_built_path):
     datas.append((launcher_built_path, "."))
 # else: a local test build of installer.spec run on its own, without
-# building launcher.spec first -- install.py's own shortcut-
-# placement step would then be given a nonexistent path at install
-# time. Fine for exercising everything else about the installer;
-# CI's build-conda-dist job always builds launcher.spec first for a
-# real release, per that job's own ordering.
-#
-# macOS caveat, unverified (no Mac available to test this on):
-# bundling a whole nested .app directory as onefile EXE() data is
-# unusual -- PyInstaller's data-embedding is not guaranteed to
-# preserve the inner .app's own executable permission bit through
-# the extract-at-runtime round trip the way a plain file copy would.
-# If the installed launcher .app won't launch on a real Mac, check
-# this first before assuming it's a Gatekeeper/quarantine issue (the
-# plan's own already-flagged, separate open risk).
+# building launcher.spec first (and, on macOS, zipping its output)
+# -- install.py's own shortcut-placement step would then be given a
+# nonexistent path at install time. Fine for exercising everything
+# else about the installer; CI's build-conda-dist job always does
+# both steps first for a real release, per that job's own ordering.
 
 a = Analysis(
     [os.path.join(packaging_dir, "conda_dist", "installer", "__main__.py")],

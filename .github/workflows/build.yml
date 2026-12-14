@@ -184,6 +184,22 @@ jobs:
         # own docstring explains why).
         run: pyinstaller packaging/conda_dist/launcher/launcher.spec
 
+      # macOS only: zip the whole pblearn-launch.app bundle into a
+      # single flat file *before* installer.spec runs, so it embeds
+      # that zip (proven reliable -- the same single-file mechanism
+      # already used for environment.yml and the pblearn source
+      # tree) instead of the .app directory itself. A real macOS
+      # install found the directory simply missing at runtime despite
+      # a clean CI build with no errors anywhere -- very likely
+      # PyInstaller's own onefile runtime extraction failing silently
+      # on the .app bundle's internal symlinks, a known-fragile case
+      # this sidesteps entirely rather than tries to fix directly.
+      - name: Zip the launcher .app for embedding (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cd dist
+          zip -ry pblearn-launch-app.zip pblearn-launch.app
+
       - run: pyinstaller packaging/conda_dist/installer/installer.spec
 
       # Only the installer ships as a release asset -- the launcher

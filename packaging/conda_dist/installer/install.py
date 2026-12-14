@@ -14,7 +14,9 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import urllib.request
+import zipfile
 
 from ..common import (
     ENV_NAME,
@@ -86,6 +88,37 @@ def run_miniforge_installer(installer_path, prefix):
         cmd = ["bash", installer_path, "-b", "-p", prefix]
 
     subprocess.run(cmd, check=True)
+
+
+def _extract_zip_preserving_symlinks(zip_path, dest_dir):
+    """Extracts ``zip_path`` into ``dest_dir``, manually restoring
+    Unix symlinks and permission bits.
+
+    ``zipfile.extractall()`` does neither on its own -- confirmed
+    directly, not assumed: a symlinked entry came out as a plain
+    file literally containing its own target path as text, and an
+    executable lost its executable bit entirely, unlike what the
+    system ``zip``/``unzip`` tools most developers are used to would
+    do. Needed for a macOS ``.app`` bundle specifically, which
+    commonly has internal symlinks (e.g. Resources -> ../Frameworks)
+    and always has at least one real executable inside.
+    """
+    with zipfile.ZipFile(zip_path) as zf:
+        for info in zf.infolist():
+            target = os.path.join(dest_dir, info.filename)
+            mode = info.external_attr >> 16
+
+            if stat.S_ISLNK(mode):
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                os.symlink(zf.read(info.filename).decode(), target)
+            elif info.filename.endswith("/"):
+                os.makedirs(target, exist_ok=True)
+            else:
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                with zf.open(info) as src, open(target, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                if mode:
+                    os.chmod(target, mode)
 
 
 _ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[a-zA-Z]")
@@ -455,7 +488,18 @@ def install_desktop_shortcut(launcher_payload_path, on_line):
         dest = os.path.join(apps_dir, "pblearn.app")
         if os.path.isdir(dest):
             shutil.rmtree(dest)
-        shutil.copytree(launcher_payload_path, dest)
+        # launcher_payload_path is a flat zip of the whole .app
+        # bundle, not the bundle itself -- see installer.spec's own
+        # comment for why (PyInstaller's onefile runtime extraction
+        # silently losing the bundle's internal symlinks, confirmed
+        # directly on a real macOS install: the bundled .app was
+        # simply missing at this exact point, despite a clean,
+        # error-free CI build). Extracted to a throwaway temp dir
+        # first, then moved into place, since the zip's own root
+        # entry is named "pblearn-launch.app", not "pblearn.app".
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            _extract_zip_preserving_symlinks(launcher_payload_path, tmp_dir)
+            shutil.move(os.path.join(tmp_dir, "pblearn-launch.app"), dest)
         on_line("pblearn.app added to %s" % apps_dir)
         return
 
