@@ -57,6 +57,16 @@ class _InstallerWindow:
         self.log_text.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
+        # Not packed until show_done()/show_error() reveal it -- an
+        # explicit button rather than auto-closing, so the user can
+        # still read the final log line before dismissing the
+        # window. Previously there was no way to close this window
+        # at all except the OS's own title-bar control, confirmed
+        # directly as confusing on a real Windows run (the window
+        # just sat there once "Done." appeared, with nothing in the
+        # window itself suggesting how to proceed).
+        self.close_button = ttk.Button(root, text="Close", command=root.destroy)
+
     def set_status(self, text):
         """Updates the single-line status message above the log."""
         self.status_var.set(text)
@@ -75,19 +85,25 @@ class _InstallerWindow:
         self.log_text.see("end")
 
     def show_done(self):
-        """Switches the status line to a finished state."""
-        self.set_status("Done -- you can close this window.")
+        """Switches the status line to a finished state and reveals
+        the Close button.
+        """
+        self.set_status("Done.")
         self.progress["value"] = 100
+        self.close_button.pack(pady=(0, 12))
 
     def show_error(self, message):
         """Pops a native error dialog, since a failed install needs
         the user's attention even if they've looked away from the
-        log.
+        log, then reveals the Close button on the main window too --
+        otherwise it's left sitting open with no way to dismiss it
+        once the dialog itself is closed.
         """
         messagebox.showerror(
             "pblearn install failed",
             message + "\n\nFull log: " + install_log_path(),
         )
+        self.close_button.pack(pady=(0, 12))
 
 
 def run_installer_ui(
