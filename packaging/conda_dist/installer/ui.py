@@ -103,8 +103,13 @@ class _InstallerWindow:
     def show_done(self):
         """Switches the status line to a finished state and reveals
         the Close button.
+
+        "You may close this window", not just "Done." -- most
+        installers stay open after a normal, successful finish
+        (requested directly, after reflecting on it), rather than
+        implying the window should disappear on its own.
         """
-        self.set_status("Done.")
+        self.set_status("Done. You may close this window.")
         self.progress["value"] = 100
         self.close_button.pack(pady=(0, 12))
 
