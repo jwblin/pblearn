@@ -170,9 +170,28 @@ def main(argv=None):
     )
     api.window.events.closing += functools.partial(_confirm_exit, api)
     webview.start(debug=a.debug and not locked)
-    server.shutdown()
 
-    return 0
+    # os._exit(0), not server.shutdown() + a normal return: the exact
+    # same class of bug Api.exit_app()'s own docstring explains in
+    # depth, just reached via a different door -- the *native* close
+    # button (this path) instead of the rail's own Exit button
+    # (exit_app()). Confirmed directly on a real Windows machine: the
+    # window closes, webview.start() returns, main() reaches this
+    # point and returns 0 normally -- and the process still doesn't
+    # exit, left running indefinitely with its local HTTP server
+    # still listening and the whole launcher process chain above it
+    # (conda run, cmd, the launcher .exe itself) still alive too,
+    # completely invisible to the user. A bare `return`/`sys.exit()`
+    # only raises SystemExit on *this* thread; Python won't actually
+    # terminate the process while any non-daemon thread is still
+    # alive, and pywebview's own Windows (WebView2/pythonnet) backend
+    # apparently leaves one running after its window closes. Same
+    # reasoning as exit_app() for why this is safe unconditionally:
+    # nothing here is buffered for `server.shutdown()` to protect --
+    # every attempt is already persisted the moment it's recorded,
+    # and the OS reclaims the now-pointless localhost socket the
+    # instant the process dies regardless.
+    os._exit(0)
 
 
 if __name__ == "__main__":
