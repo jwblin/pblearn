@@ -72,24 +72,55 @@
     return String(err);
   }
 
+  var busyCount = 0;
+
+  function withBusyCursor(promise) {
+    /* Shows the OS's own native busy/wait cursor for as long as
+       `promise` is pending -- opening a locked clone specifically
+       (clone.py's derive_key(), 200,000 PBKDF2 iterations) takes
+       15-30 seconds with no feedback at all otherwise.
+
+       A counter, not a boolean flag: two calls can genuinely overlap
+       (e.g. the no-password auto-unlock on startup racing a fast
+       click elsewhere before the UI settles), and a plain boolean
+       would let the *second* call's completion clear the busy state
+       while the *first*, still-slow one is still running. */
+    busyCount++;
+    document.body.classList.add("busy");
+
+    return promise.finally(function () {
+      busyCount--;
+      if (busyCount === 0) {
+        document.body.classList.remove("busy");
+      }
+    });
+  }
+
   function callApi(name) {
     /* Call window.pywebview.api[name](...rest), routing a rejected
        promise into the error banner instead of a silent failure. A
        successful call clears a previously-shown banner on its own --
        the banner means "the last thing you tried failed," so once
        something succeeds, a stale failure shouldn't need a manual
-       dismiss to go away. */
+       dismiss to go away.
+
+       Every call is wrapped in withBusyCursor() here, once, rather
+       than at each call site -- nearly every real backend call
+       (submit, mint_clones, upload_code_handwritten, ...) already
+       goes through this one function. */
     var args = Array.prototype.slice.call(arguments, 1);
-    return window.pywebview.api[name]
-      .apply(null, args)
-      .then(function (result) {
-        errorBanner.hidden = true;
-        return result;
-      })
-      .catch(function (err) {
-        showError(name + "() failed: " + describeError(err));
-        throw err;
-      });
+    return withBusyCursor(
+      window.pywebview.api[name]
+        .apply(null, args)
+        .then(function (result) {
+          errorBanner.hidden = true;
+          return result;
+        })
+        .catch(function (err) {
+          showError(name + "() failed: " + describeError(err));
+          throw err;
+        })
+    );
   }
 
   function anySettingsDirty() {
@@ -3617,8 +3648,7 @@
     e.preventDefault();
     lockError.hidden = true;
 
-    window.pywebview.api
-      .unlock(lockPassword.value)
+    withBusyCursor(window.pywebview.api.unlock(lockPassword.value))
       .then(function (result) {
         if (!result.ok) {
           lockError.textContent = result.error || "Incorrect password.";

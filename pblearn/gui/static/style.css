@@ -35,6 +35,17 @@ body {
   font-size: 14px;
 }
 
+/* Toggled by app.js's withBusyCursor() while a slow backend call
+   (opening a locked clone, grading, minting, OCR) is in flight --
+   !important so it overrides every per-element `cursor: pointer`
+   already set on buttons/rail items below, without touching any of
+   them individually. `wait` is standard CSS that each of pywebview's
+   real platform backends (WebView2/WKWebView/WebKitGTK) maps to that
+   OS's own native busy cursor. */
+body.busy, body.busy * {
+  cursor: wait !important;
+}
+
 .mono { font-family: ui-monospace, monospace; }
 
 .app {
