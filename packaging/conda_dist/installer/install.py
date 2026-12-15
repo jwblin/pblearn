@@ -199,12 +199,15 @@ def create_environment(root, env_name, environment_yml_path, on_line):
     conda_env_vars = _conda_env_vars()
 
     if not env_exists(root, env_name):
+        on_line("Creating the pblearn environment...")
         _run_streaming(
             [exe, "env", "create", "-f", environment_yml_path, "-n", env_name],
             on_line,
             env=conda_env_vars,
         )
         return
+
+    on_line("Updating the pblearn environment...")
 
     try:
         _run_streaming(
@@ -372,7 +375,6 @@ def _create_environment_reusing_or_isolated(
 
     root, env_name = isolated_conda_prefix(), ENV_NAME
     _ensure_conda_available(root, on_progress, on_line)
-    on_line("Creating the pblearn environment...")
     create_environment(root, env_name, environment_yml_path, on_line)
 
     return root, env_name
@@ -415,6 +417,40 @@ def _windows_desktop_path():
     return os.path.expandvars(value) or fallback
 
 
+def _win_copy_shortcut(src, dest, success_message, on_line):
+    """Copies the launcher to ``dest`` via a write-then-rename, then
+    reports ``success_message`` -- or, on failure, a specific reason,
+    without raising.
+
+    ``shutil.copy2`` straight onto ``dest`` opens it for writing
+    directly, which fails outright if a previous version of the
+    launcher is still running from that exact path -- confirmed
+    directly on a real Windows machine: a reinstall failed with
+    ``PermissionError`` against a Desktop shortcut the *previous*
+    launcher process (which the user hadn't realized was still
+    running -- see :mod:`..launcher.launcher`'s own hard-exit fix for
+    why that could happen at all) still had open, and because the
+    original code raised instead of continuing, the Start Menu copy
+    that comes after it was skipped too, for a target that was never
+    locked at all. Windows allows renaming (even over) an in-use
+    file's directory entry even when it won't allow overwriting its
+    contents directly in place, so copying to a temporary name first
+    and renaming into place works even while the old target is still
+    open; never raising here, and reporting per destination, means
+    one locked target no longer blocks every other one.
+    """
+    try:
+        tmp = dest + ".new"
+        shutil.copy2(src, tmp)
+        os.replace(tmp, dest)
+        on_line(success_message)
+    except OSError as exc:
+        on_line(
+            "Could not update %s (%s) -- if pblearn is currently "
+            "running, close it and re-run this installer." % (dest, exc)
+        )
+
+
 def install_desktop_shortcut(launcher_payload_path, on_line):
     """Copy the bundled, already-built launcher to a permanent,
     double-clickable location, so the end user never needs to keep
@@ -445,17 +481,21 @@ def install_desktop_shortcut(launcher_payload_path, on_line):
             os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "pblearn"
         )
         os.makedirs(appdata_dir, exist_ok=True)
-        shutil.copy2(
-            launcher_payload_path, os.path.join(appdata_dir, "pblearn.exe")
+        _win_copy_shortcut(
+            launcher_payload_path,
+            os.path.join(appdata_dir, "pblearn.exe"),
+            "Shortcut saved to %s" % appdata_dir,
+            on_line,
         )
-        on_line("Shortcut saved to %s" % appdata_dir)
 
         desktop = _windows_desktop_path()
         if os.path.isdir(desktop):
-            shutil.copy2(
-                launcher_payload_path, os.path.join(desktop, "pblearn.exe")
+            _win_copy_shortcut(
+                launcher_payload_path,
+                os.path.join(desktop, "pblearn.exe"),
+                "Desktop shortcut added.",
+                on_line,
             )
-            on_line("Desktop shortcut added.")
         else:
             on_line(
                 "Could not find your Desktop folder (%s) -- skipping "
@@ -471,10 +511,12 @@ def install_desktop_shortcut(launcher_payload_path, on_line):
             "Programs",
         )
         if os.path.isdir(start_menu):
-            shutil.copy2(
-                launcher_payload_path, os.path.join(start_menu, "pblearn.exe")
+            _win_copy_shortcut(
+                launcher_payload_path,
+                os.path.join(start_menu, "pblearn.exe"),
+                "Start Menu shortcut added.",
+                on_line,
             )
-            on_line("Start Menu shortcut added.")
         else:
             on_line(
                 "Could not find your Start Menu folder (%s) -- "
@@ -555,7 +597,6 @@ def run_install(
     if existing_record is not None:
         root, env_name = existing_record
         _ensure_conda_available(root, on_progress, on_line)
-        on_line("Creating the pblearn environment...")
         create_environment(root, env_name, environment_yml_path, on_line)
     else:
         root, env_name = _create_environment_reusing_or_isolated(
