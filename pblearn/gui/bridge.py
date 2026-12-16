@@ -69,12 +69,21 @@ class LockedError(Exception):
 # (see wiki/architecture/gui.md's layering rule).
 _PLAN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
-# LICENSE and docs/ live one level above the pblearn/ package itself,
-# not inside it (this file is pblearn/gui/bridge.py) -- same "derive
-# from __file__" approach library.py's own bundled_modules_dir() uses,
-# just one directory further up.
-_REPO_ROOT = os.path.dirname(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# get_about()'s own package-internal copies of docs/credits.rst and
+# the root LICENSE -- not those real files directly: a pip-installed
+# pblearn (the conda-distribution installer's own install path, in
+# particular) only ever has the pblearn/ package itself in
+# site-packages, never the repo root one level above it, so reading
+# _REPO_ROOT-relative files there raised FileNotFoundError on a real
+# install (confirmed from a real macOS report; see
+# wiki/architecture/gui.md's Follow-on). Same "derive from __file__"
+# approach library.py's own bundled_modules_dir() uses, just pointed
+# at pblearn/about/ instead. Kept in sync with the real files by
+# test_about_files_match_canonical_sources, not a build step -- both
+# are short, rarely-changed files, so a test catching drift is
+# simpler than adding real build machinery for it.
+_ABOUT_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "about"
 )
 
 
@@ -1603,19 +1612,19 @@ class Api:
     def get_about(self):
         """Return the About window's content: project name, version,
         the Credits page's own prose, and the full BSD 3-Clause
-        license text -- read directly from ``docs/credits.rst`` and
-        ``LICENSE`` respectively, rather than duplicating either, so
-        the window can't drift out of sync with the real files.
+        license text -- read from pblearn/about/'s own package-
+        internal copies of ``docs/credits.rst`` and ``LICENSE``
+        (see ``_ABOUT_DIR``), not those files directly.
         """
         with open(
-            os.path.join(_REPO_ROOT, "docs", "credits.rst"), encoding="utf-8"
+            os.path.join(_ABOUT_DIR, "credits.rst"), encoding="utf-8"
         ) as f:
             # Drop the RST title and its "===" underline; what's left
             # (after stripping the blank line between them and the
             # prose) is just the prose itself.
             credits = "\n".join(f.read().splitlines()[2:]).strip()
 
-        with open(os.path.join(_REPO_ROOT, "LICENSE"), encoding="utf-8") as f:
+        with open(os.path.join(_ABOUT_DIR, "LICENSE"), encoding="utf-8") as f:
             license_text = f.read().strip()
 
         return {

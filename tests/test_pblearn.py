@@ -27,7 +27,7 @@ from pblearn.graph import (
     summarize_by_concepts,
 )
 from pblearn.gui.__main__ import _confirm_exit
-from pblearn.gui.bridge import Api, LockedError
+from pblearn.gui.bridge import _ABOUT_DIR, Api, LockedError
 from pblearn.gui.ocr import SIMILARITY_THRESHOLD, OcrError, ocr_image
 from pblearn.library import (
     Library,
@@ -6453,6 +6453,34 @@ class T(unittest.TestCase):
         self.assertNotIn("Credits", about["credits"].splitlines()[0])
         self.assertTrue(about["license"].startswith("BSD 3-Clause License"))
         self.assertIn("Copyright (c)", about["license"])
+
+    def test_about_files_match_canonical_sources(self):
+        """pblearn/about/'s own copies of credits.rst and LICENSE --
+        kept so get_about() reads something that's actually present
+        in a pip-installed pblearn, see _ABOUT_DIR's own comment --
+        must stay byte-identical to the real docs/credits.rst and
+        root LICENSE they're copied from, since nothing enforces that
+        at build time.
+        """
+        repo_root = os.path.dirname(
+            os.path.dirname(os.path.abspath(pblearn.__file__))
+        )
+
+        for name, canonical in (
+            ("credits.rst", os.path.join(repo_root, "docs", "credits.rst")),
+            ("LICENSE", os.path.join(repo_root, "LICENSE")),
+        ):
+            with open(os.path.join(_ABOUT_DIR, name), encoding="utf-8") as f:
+                packaged_text = f.read()
+
+            with open(canonical, encoding="utf-8") as f:
+                canonical_text = f.read()
+
+            self.assertEqual(
+                packaged_text,
+                canonical_text,
+                "pblearn/about/%s has drifted from %s" % (name, canonical),
+            )
 
     def test_gui_bridge_change_home_success_swaps_store_and_lib(self):
         """A valid target directory becomes the new store/lib, and the

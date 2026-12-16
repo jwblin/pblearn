@@ -32,4 +32,10 @@ version = {attr = "pblearn.__version__"}
 include = ["pblearn*"]
 
 [tool.setuptools.package-data]
-pblearn = ["modules/**/*", "gui/static/*"]
+# about/*: the GUI About window's own copies of docs/credits.rst and
+# the root LICENSE, read by bridge.py's get_about() -- package-
+# internal, not the project-metadata license/readme fields the
+# header comment above already explains skipping, since those real
+# files live outside pblearn/ and so are never actually installed by
+# a wheel build otherwise. See tests/test_pblearn.py's drift check.
+pblearn = ["modules/**/*", "gui/static/*", "about/*"]

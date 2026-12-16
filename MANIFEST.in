@@ -5,3 +5,4 @@
 # why this packaging metadata exists at all.
 recursive-include pblearn/modules *
 recursive-include pblearn/gui/static *
+recursive-include pblearn/about *
