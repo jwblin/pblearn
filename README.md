@@ -21,9 +21,18 @@ Download and run a small installer once; it sets up a dedicated
 (no separate Python/Java/OCR install of your own), and leaves a
 shortcut behind. No command line, before or after.
 
-1. From [Releases](https://github.com/jwblin/pblearn/releases), grab
-   the `pblearn-conda-dist-<your OS>` asset from the most recent
-   release.
+1. Download the installer for your platform (latest release, `v0.1.13`):
+
+   | Platform | Download |
+   | --- | --- |
+   | Windows | [pblearn-conda-dist-windows-latest-v0.1.13.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.13/pblearn-conda-dist-windows-latest-v0.1.13.zip) |
+   | macOS (Apple Silicon) | [pblearn-conda-dist-macos-latest-v0.1.13.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.13/pblearn-conda-dist-macos-latest-v0.1.13.zip) |
+   | macOS (Intel) | [pblearn-conda-dist-macos-15-intel-v0.1.13.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.13/pblearn-conda-dist-macos-15-intel-v0.1.13.zip) |
+   | Linux (Ubuntu 22.04+) | [pblearn-conda-dist-ubuntu-22.04-v0.1.13.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.13/pblearn-conda-dist-ubuntu-22.04-v0.1.13.zip) |
+
+   All four are on the [Releases](https://github.com/jwblin/pblearn/releases)
+   page too, along with every previous version if you ever need one
+   of those instead.
 2. Run it once. It downloads conda (unless you already have
    Anaconda/Miniconda/Miniforge installed) and builds pblearn's own
    environment — this can take several minutes and needs network
