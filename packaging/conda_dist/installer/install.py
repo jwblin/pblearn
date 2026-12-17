@@ -241,16 +241,38 @@ def create_environment(root, env_name, environment_yml_path, on_line):
 
 
 def pip_install_webview_stack(root, env_name, on_line):
-    """``pip install`` ``pywebview`` (+ ``pythonnet`` on Windows) as
-    the final, deliberately-separate-from-conda step -- always
-    strictly after the conda environment is fully solved and
-    created, matching the validated-safe ordering (conda's solver
-    has no visibility into what pip changes inside the same
-    environment, and vice versa).
+    """``pip install`` ``pywebview`` (+ ``pythonnet`` on Windows,
+    its own bundled Qt/Chromium webview on Linux) as the final,
+    deliberately-separate-from-conda step -- always strictly after
+    the conda environment is fully solved and created, matching the
+    validated-safe ordering (conda's solver has no visibility into
+    what pip changes inside the same environment, and vice versa).
+
+    Windows (WebView2) and macOS (WKWebView) each have exactly one
+    real, OS-provided webview pywebview delegates to -- confirmed
+    directly, those two platforms never needed anything beyond
+    plain ``pywebview`` itself. Linux has no such OS-provided choice
+    (see wiki/decisions/gui-technology-choice.md's own "Linux
+    specifically: backend choice isn't fully settled yet" section,
+    which flagged this as an open packaging decision never actually
+    closed before this installer shipped) -- confirmed directly, a
+    real install on a real Ubuntu machine created a fully working
+    conda environment and still failed at GUI launch with
+    ``webview.errors.WebViewException: You must have either QT or
+    GTK with Python extensions installed``, since plain ``pywebview``
+    alone provides neither. ``pywebview[qt]`` (pulling in ``QtPy``/
+    ``PyQt6``/``PyQt6-WebEngine``) is picked over the GTK option
+    specifically because it's self-contained via pip alone -- GTK's
+    ``webkit2gtk`` is a system package conda/pip can't install,
+    which would mean every Linux user needing a separate manual step
+    this installer can't do for them.
     """
-    packages = ["pywebview"]
     if sys.platform == "win32":
-        packages.append("pythonnet")
+        packages = ["pywebview", "pythonnet"]
+    elif sys.platform.startswith("linux"):
+        packages = ["pywebview[qt]"]
+    else:
+        packages = ["pywebview"]
 
     _run_streaming(
         [env_python(root, env_name), "-m", "pip", "install"] + packages,
@@ -329,17 +351,31 @@ def _ensure_conda_available(root, on_progress, on_line):
     an existing conda ``find_existing_conda()`` detected, or a
     previously-recorded root that got this far before, always
     already has ``conda_exe()`` present.
+
+    Downloads into a throwaway ``tempfile.TemporaryDirectory()``, not
+    a subdirectory of ``root`` itself: confirmed directly on a real
+    install (the reuse-existing-conda path failing, triggering this
+    fallback for the first time in practice) that a ``root/_download``
+    subdirectory makes ``root`` already exist and be non-empty by the
+    time the Miniforge installer script runs against it with its own
+    ``-p root`` -- that script refuses outright ("ERROR: File or
+    directory already exists", reproduced directly by rerunning the
+    same downloaded script against a fresh, otherwise-untouched
+    directory), since it expects to create ``root`` itself. A
+    ``with`` block also cleans up on a failed install, unlike the
+    previous unconditional `shutil.rmtree` after
+    ``run_miniforge_installer``, which never ran at all if that step
+    raised.
     """
     if os.path.exists(conda_exe(root)):
         return
 
     on_line("Downloading Miniforge...")
-    download_dir = os.path.join(root, "_download")
-    installer_path = download_miniforge(download_dir, on_progress)
+    with tempfile.TemporaryDirectory() as download_dir:
+        installer_path = download_miniforge(download_dir, on_progress)
 
-    on_line("Installing Miniforge...")
-    run_miniforge_installer(installer_path, root)
-    shutil.rmtree(download_dir, ignore_errors=True)
+        on_line("Installing Miniforge...")
+        run_miniforge_installer(installer_path, root)
 
 
 def _create_environment_reusing_or_isolated(
