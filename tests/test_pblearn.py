@@ -5464,7 +5464,7 @@ class T(unittest.TestCase):
 
         self.store.data["goals"] = ["ch1"]
         api = Api(self._code_handwritten_lib(), self.store)
-        api.window = _FakeWindow()
+        api._window = _FakeWindow()
 
         with mock.patch("pblearn.gui.bridge.ocr_image", return_value="   \n  "):
             with self.assertRaises(OcrError) as ctx:
@@ -6947,13 +6947,13 @@ class T(unittest.TestCase):
 
         api = Api(self.lib, self.store)
         api.dirty_answer = True
-        api.window = _FakeWindow(False)
+        api._window = _FakeWindow(False)
 
         with patch("sys.platform", "win32"):
             self.assertFalse(_confirm_exit(api))
-            self.assertEqual(len(api.window.calls), 1)
+            self.assertEqual(len(api._window.calls), 1)
 
-            api.window.reply = True
+            api._window.reply = True
             self.assertTrue(_confirm_exit(api))
 
     def test_confirm_exit_skips_native_dialog_on_macos(self):
@@ -6982,7 +6982,7 @@ class T(unittest.TestCase):
 
         api = Api(self.lib, self.store)
         api.dirty_answer = True
-        api.window = _ExplodingWindow()
+        api._window = _ExplodingWindow()
 
         with patch("sys.platform", "darwin"):
             self.assertTrue(_confirm_exit(api))
@@ -7008,7 +7008,7 @@ class T(unittest.TestCase):
 
         api = Api(self.lib, self.store)
         api.dirty_answer = True
-        api.window = _ExplodingWindow()
+        api._window = _ExplodingWindow()
 
         with patch("sys.platform", "linux"):
             self.assertTrue(_confirm_exit(api))
@@ -7530,7 +7530,7 @@ class BridgeLockedCloneTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as out:
             save_path = os.path.join(out, "cert.png")
-            api.window = _FakeSaveWindow(save_path)
+            api._window = _FakeSaveWindow(save_path)
 
             result = api.generate_certificate()
 
@@ -8523,16 +8523,16 @@ class BridgeVerifyTests(unittest.TestCase):
         returns the first chosen path, or None if cancelled.
         """
         api = Api(None, None)
-        api.window = self._FakeOpenWindow(["/tmp/roster.json"])
+        api._window = self._FakeOpenWindow(["/tmp/roster.json"])
 
         self.assertEqual(
             api.pick_file(["JSON files (*.json)"]), "/tmp/roster.json"
         )
         self.assertEqual(
-            api.window.calls[0]["file_types"], ("JSON files (*.json)",)
+            api._window.calls[0]["file_types"], ("JSON files (*.json)",)
         )
 
-        api.window = self._FakeOpenWindow([])
+        api._window = self._FakeOpenWindow([])
         self.assertIsNone(api.pick_file())
 
     def test_pick_certificate_file_decodes_the_chosen_png(self):
@@ -8540,11 +8540,11 @@ class BridgeVerifyTests(unittest.TestCase):
         envelope, or None if the dialog was cancelled.
         """
         api = Api(None, None)
-        api.window = self._FakeOpenWindow([self.badge_path])
+        api._window = self._FakeOpenWindow([self.badge_path])
 
         self.assertEqual(api.pick_certificate_file(), self.envelope)
 
-        api.window = self._FakeOpenWindow([])
+        api._window = self._FakeOpenWindow([])
         self.assertIsNone(api.pick_certificate_file())
 
     def test_pick_certificate_file_raises_for_a_non_certificate_png(self):
@@ -8557,7 +8557,7 @@ class BridgeVerifyTests(unittest.TestCase):
         Image.new("RGB", (4, 4)).save(plain_png)
 
         api = Api(None, None)
-        api.window = self._FakeOpenWindow([plain_png])
+        api._window = self._FakeOpenWindow([plain_png])
 
         with self.assertRaises(ValueError):
             api.pick_certificate_file()
@@ -8569,7 +8569,7 @@ class BridgeVerifyTests(unittest.TestCase):
         """
         api = Api(None, None)
         target = os.path.join(self.tmp.name, "result")
-        api.window = self._FakeOpenWindow([target])
+        api._window = self._FakeOpenWindow([target])
 
         result = api.save_text_file("hello\nworld", "default.txt")
 
@@ -8578,7 +8578,7 @@ class BridgeVerifyTests(unittest.TestCase):
         with open(result["path"], encoding="utf-8") as f:
             self.assertEqual(f.read(), "hello\nworld")
 
-        api.window = self._FakeOpenWindow([])
+        api._window = self._FakeOpenWindow([])
         cancelled = api.save_text_file("ignored", "default.txt")
         self.assertIsNone(cancelled["path"])
 
@@ -8593,7 +8593,7 @@ class BridgeVerifyTests(unittest.TestCase):
         Image.new("RGB", (4, 4)).save(plain_png)
 
         api = Api(None, None)
-        api.window = self._FakeOpenWindow([self.badge_path, plain_png])
+        api._window = self._FakeOpenWindow([self.badge_path, plain_png])
 
         rows = api.pick_certificate_files()
 
@@ -8605,7 +8605,7 @@ class BridgeVerifyTests(unittest.TestCase):
         self.assertIsNone(rows[1]["envelope"])
         self.assertIsNotNone(rows[1]["error"])
 
-        api.window = self._FakeOpenWindow([])
+        api._window = self._FakeOpenWindow([])
         self.assertEqual(api.pick_certificate_files(), [])
 
     def test_save_verify_results_spreadsheet_writes_every_column(self):
@@ -8633,7 +8633,7 @@ class BridgeVerifyTests(unittest.TestCase):
         ]
 
         target = os.path.join(self.tmp.name, "results")
-        api.window = self._FakeOpenWindow([target])
+        api._window = self._FakeOpenWindow([target])
 
         result = api.save_verify_results_spreadsheet(results, "x.xlsx")
 

@@ -193,9 +193,23 @@ class Api:
         """Hold the already-loaded Library/Store for the GUI's
         lifetime.
 
-        ``window`` is filled in by ``__main__.py`` after
+        ``_window`` is filled in by ``__main__.py`` after
         ``webview.create_window`` returns -- it isn't available
-        automatically inside a js_api method. ``handwritten_originals``
+        automatically inside a js_api method. Underscore-prefixed
+        deliberately, not just by convention: pywebview's own
+        ``inject_pywebview()`` (see ``webview/util.py``) recursively
+        walks every *public* attribute of the js_api object to build
+        ``window.pywebview.api``, and a public ``window`` attribute
+        means it walks into the real pywebview ``Window`` itself --
+        ``Window.native`` on Windows (a WinForms control) has
+        properties whose getters do a blocking cross-thread
+        ``SendMessage`` to the UI thread, which deadlocks against
+        pythonnet holding the GIL during that same walk. Confirmed
+        directly from a real Windows py-spy dump (two threads: one
+        holding the GIL stuck in a native ``SendMessageW``, the
+        WinForms UI thread stuck waiting for the GIL) -- not a timing
+        fluke to route around, an attribute this walk must never
+        reach at all. ``handwritten_originals``
         holds each code_handwritten question's OCR'd text, keyed by
         qid, for :meth:`submit`'s similarity check; it lives only in
         memory for this GUI session, not persisted to the Store.
@@ -240,7 +254,7 @@ class Api:
         self._key = None
         self.clone_meta = None
         self.frozen_settings = None
-        self.window = None
+        self._window = None
         self.handwritten_originals = {}
         self._mc_shuffle = {}
         self.dirty_answer = False
@@ -564,7 +578,7 @@ class Api:
 
         import webview
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             dialog_type=webview.FileDialog.OPEN,
             file_types=(
                 "Image files (*.jpg;*.jpeg;*.png)",
@@ -1644,7 +1658,7 @@ class Api:
         """
         import webview
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             dialog_type=webview.FileDialog.FOLDER
         )
 
@@ -1664,7 +1678,7 @@ class Api:
         """
         import webview
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             dialog_type=webview.FileDialog.OPEN,
             file_types=tuple(file_types) if file_types else (),
         )
@@ -1683,7 +1697,7 @@ class Api:
         """
         import webview
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             dialog_type=webview.FileDialog.OPEN,
             file_types=(
                 "PNG certificate (*.png)",
@@ -1709,7 +1723,7 @@ class Api:
         """
         import webview
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             dialog_type=webview.FileDialog.OPEN,
             allow_multiple=True,
             file_types=(
@@ -1757,7 +1771,7 @@ class Api:
         """
         import webview
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             dialog_type=webview.FileDialog.SAVE,
             save_filename=default_filename,
         )
@@ -1805,7 +1819,7 @@ class Api:
         import webview
         from openpyxl import Workbook
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             dialog_type=webview.FileDialog.SAVE,
             save_filename=default_filename,
         )
@@ -2000,7 +2014,7 @@ class Api:
         private_pem = clone.read_clone_key(self.home, self._key)
         envelope = badge.sign_envelope(payload_bytes, private_pem)
 
-        paths = self.window.create_file_dialog(
+        paths = self._window.create_file_dialog(
             dialog_type=webview.FileDialog.SAVE,
             save_filename="pblearn-certificate.png",
         )

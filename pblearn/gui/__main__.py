@@ -104,7 +104,7 @@ def _confirm_exit(api):
     if sys.platform != "win32":
         return True
 
-    return api.window.create_confirmation_dialog(
+    return api._window.create_confirmation_dialog(
         "Exit pblearn?",
         "You have an unsubmitted answer or unsaved settings that "
         "will be lost if you exit. Exit anyway?",
@@ -155,7 +155,7 @@ def main(argv=None):
 
     # Not available automatically inside a js_api method (see
     # Api.upload_code_handwritten), so it's captured here instead.
-    api.window = webview.create_window(
+    api._window = webview.create_window(
         "pblearn",
         url="http://127.0.0.1:%d/index.html" % port,
         js_api=api,
@@ -168,7 +168,7 @@ def main(argv=None):
         width=1150,
         height=640,
     )
-    api.window.events.closing += functools.partial(_confirm_exit, api)
+    api._window.events.closing += functools.partial(_confirm_exit, api)
     webview.start(debug=a.debug and not locked)
 
     # os._exit(0), not server.shutdown() + a normal return: the exact
