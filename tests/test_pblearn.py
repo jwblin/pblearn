@@ -6496,7 +6496,7 @@ class T(unittest.TestCase):
         self.assertEqual(
             result, {"ok": True, "error": None, "home": other.name}
         )
-        self.assertEqual(api.store.home, other.name)
+        self.assertEqual(api._store.home, other.name)
         self.assertEqual(api.handwritten_originals, {})
 
     def test_gui_bridge_change_home_bad_target_keeps_previous(self):
@@ -6513,8 +6513,8 @@ class T(unittest.TestCase):
 
         self.assertFalse(result["ok"])
         self.assertIn("bad settings line", result["error"])
-        self.assertIs(api.store, self.store)
-        self.assertIs(api.lib, self.lib)
+        self.assertIs(api._store, self.store)
+        self.assertIs(api._lib, self.lib)
 
     def test_gui_bridge_save_module_settings_persists_and_reloads(self):
         """save_module_settings writes a merged .pblearnrc and reloads
@@ -6534,7 +6534,7 @@ class T(unittest.TestCase):
         result = api.save_module_settings([extra], False)
 
         self.assertEqual(result, {"ok": True, "error": None})
-        self.assertIn("new.q", api.lib.questions)
+        self.assertIn("new.q", api._lib.questions)
         rc = load_rc(self.tmp.name)
         self.assertEqual(rc["modules.path"], extra)
         self.assertEqual(rc["modules.include_bundled"], "false")
@@ -6542,7 +6542,7 @@ class T(unittest.TestCase):
 
     def test_gui_bridge_mastery_settings_round_trip(self):
         """get_mastery_settings/save_mastery_settings round-trip
-        through .pblearnrc, reflected immediately in api.lib.
+        through .pblearnrc, reflected immediately in api._lib.
         """
         api = Api(self.lib, self.store)
 
@@ -6571,7 +6571,7 @@ class T(unittest.TestCase):
     def test_gui_bridge_code_handwritten_settings_round_trip(self):
         """get_code_handwritten_settings/save_code_handwritten_settings
         round-trip through .pblearnrc, reflected immediately in
-        api.lib; dropping a concept from a later save clears it
+        api._lib; dropping a concept from a later save clears it
         (replace, not merge).
         """
         api = Api(self.lib, self.store)
@@ -6651,7 +6651,7 @@ class T(unittest.TestCase):
 
     def test_gui_bridge_practice_mode_round_trip(self):
         """get_practice_mode/save_practice_mode round-trip through
-        .pblearnrc, reflected immediately in api.lib.
+        .pblearnrc, reflected immediately in api._lib.
         """
         api = Api(self.lib, self.store)
 
@@ -6669,7 +6669,7 @@ class T(unittest.TestCase):
 
     def test_gui_bridge_get_mc_randomize_round_trip(self):
         """get_mc_randomize/save_mc_randomize round-trip through
-        .pblearnrc, reflected immediately in api.lib.
+        .pblearnrc, reflected immediately in api._lib.
         """
         api = Api(self.lib, self.store)
 
@@ -6691,7 +6691,7 @@ class T(unittest.TestCase):
 
     def test_gui_bridge_get_learn_more_settings_round_trip(self):
         """get_learn_more_settings/save_learn_more_settings round-trip
-        through .pblearnrc, reflected immediately in api.lib.
+        through .pblearnrc, reflected immediately in api._lib.
         """
         api = Api(self.lib, self.store)
 
@@ -6825,7 +6825,7 @@ class T(unittest.TestCase):
 
     def test_gui_bridge_type_mix_settings_round_trip(self):
         """get_type_mix_settings/save_type_mix_settings round-trip
-        through .pblearnrc, reflected immediately in api.lib, and a
+        through .pblearnrc, reflected immediately in api._lib, and a
         concept dropped from a later save is cleared (replace, not
         merge).
         """
@@ -7348,8 +7348,8 @@ class BridgeLockedCloneTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertTrue(api.is_clone)
             self.assertFalse(api.authenticated)
-            self.assertIsNone(api.lib)
-            self.assertIsNone(api.store)
+            self.assertIsNone(api._lib)
+            self.assertIsNone(api._store)
             self.assertEqual(api.home, self.home)
 
             unlock_result = api.unlock("hunter2")
@@ -7526,7 +7526,7 @@ class BridgeLockedCloneTests(unittest.TestCase):
 
         api = Api(None, None, home=self.home)
         api.unlock("hunter2")
-        api.store.record("demo.q1", "correct")
+        api._store.record("demo.q1", "correct")
 
         with tempfile.TemporaryDirectory() as out:
             save_path = os.path.join(out, "cert.png")
@@ -7821,10 +7821,10 @@ class MintTests(unittest.TestCase):
         result = api.unlock(row["password"])
 
         self.assertTrue(result["ok"])
-        self.assertEqual(api.lib.mastery_override, 1)
-        self.assertTrue(api.lib.require_full_pools)
-        self.assertEqual(api.store.struggle_threshold, 1)
-        self.assertEqual(api.store.struggle_clear, 1)
+        self.assertEqual(api._lib.mastery_override, 1)
+        self.assertTrue(api._lib.require_full_pools)
+        self.assertEqual(api._store.struggle_threshold, 1)
+        self.assertEqual(api._store.struggle_clear, 1)
 
     def test_frozen_settings_default_when_teacher_rc_is_unset(self):
         """A clone minted with no teacher-side .pblearnrc at all
@@ -7836,10 +7836,10 @@ class MintTests(unittest.TestCase):
         result = api.unlock(row["password"])
 
         self.assertTrue(result["ok"])
-        self.assertIsNone(api.lib.mastery_override)
-        self.assertFalse(api.lib.require_full_pools)
-        self.assertEqual(api.store.struggle_threshold, STRUGGLE_THRESHOLD)
-        self.assertEqual(api.store.struggle_clear, STRUGGLE_CLEAR)
+        self.assertIsNone(api._lib.mastery_override)
+        self.assertFalse(api._lib.require_full_pools)
+        self.assertEqual(api._store.struggle_threshold, STRUGGLE_THRESHOLD)
+        self.assertEqual(api._store.struggle_clear, STRUGGLE_CLEAR)
 
     def test_unlock_rejects_corrupted_frozen_settings(self):
         """A schema_version 2 bundle whose frozen_settings has been
@@ -7888,8 +7888,8 @@ class MintTests(unittest.TestCase):
         result = api.unlock(row["password"])
 
         self.assertTrue(result["ok"])
-        self.assertIsNone(api.lib.mastery_override)
-        self.assertEqual(api.store.struggle_threshold, STRUGGLE_THRESHOLD)
+        self.assertIsNone(api._lib.mastery_override)
+        self.assertEqual(api._store.struggle_threshold, STRUGGLE_THRESHOLD)
 
     def test_plan_active_mints_from_current_unsaved_goals(self):
         """--plan active mints from store.goals directly, without

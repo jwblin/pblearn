@@ -244,8 +244,8 @@ class Api:
         ``authenticated`` starts true for an ordinary home (nothing to
         unlock) and false for a clone, until :meth:`unlock` succeeds.
         """
-        self.lib = lib
-        self.store = store
+        self._lib = lib
+        self._store = store
         self.home = (
             home if home is not None else (store.home if store else None)
         )
@@ -285,8 +285,8 @@ class Api:
         """Raise LockedError if a locked clone's password hasn't been
         verified yet.
 
-        Called at the top of every method that reads ``self.store``/
-        ``self.lib``, which are ``None`` for a clone until
+        Called at the top of every method that reads ``self._store``/
+        ``self._lib``, which are ``None`` for a clone until
         :meth:`unlock` succeeds.
         """
         if not self.authenticated:
@@ -376,8 +376,8 @@ class Api:
         except (LibraryError, RCError, OSError, clone.CloneError) as e:
             return {"ok": False, "error": str(e)}
 
-        self.store = store
-        self.lib = lib
+        self._store = store
+        self._lib = lib
         self.authenticated = True
         self._key = key
         self.clone_meta = meta
@@ -410,21 +410,21 @@ class Api:
         """
         self._ensure_ready()
 
-        qid = next_question(self.store, self.lib)
+        qid = next_question(self._store, self._lib)
         if qid is None:
             return None
 
-        q = self.lib.questions[qid]
+        q = self._lib.questions[qid]
         if (
-            self.lib.randomize_mc_choices
-            and effective_type(self.lib, q) == "mc"
+            self._lib.randomize_mc_choices
+            and effective_type(self._lib, q) == "mc"
         ):
             q = shuffled_mc(q)
             self._mc_shuffle[qid] = q
         else:
             self._mc_shuffle.pop(qid, None)
 
-        return _question_payload(q, self.lib)
+        return _question_payload(q, self._lib)
 
     def submit(self, qid, response):
         """Grade a response, record it, and report mastery progress.
@@ -450,8 +450,8 @@ class Api:
         """
         self._ensure_ready()
 
-        q = self.lib.questions[qid]
-        qtype = effective_type(self.lib, q)
+        q = self._lib.questions[qid]
+        qtype = effective_type(self._lib, q)
         if qtype == "mc":
             q = self._mc_shuffle.pop(qid, q)
         record = True
@@ -472,8 +472,8 @@ class Api:
                     ok, feedback = grading.grade_code(
                         q,
                         response,
-                        practice_mode=self.lib.practice_mode,
-                        rc_source=self.store.rc_source,
+                        practice_mode=self._lib.practice_mode,
+                        rc_source=self._store.rc_source,
                     )
                 except grading.GradingUnavailableError as e:
                     ok, feedback, record = False, str(e), False
@@ -482,16 +482,16 @@ class Api:
                 ok, feedback = _GRADERS[qtype](
                     q,
                     response,
-                    practice_mode=self.lib.practice_mode,
-                    rc_source=self.store.rc_source,
+                    practice_mode=self._lib.practice_mode,
+                    rc_source=self._store.rc_source,
                 )
             except grading.GradingUnavailableError as e:
                 ok, feedback, record = False, str(e), False
 
         if record:
-            self.store.record(qid, "correct" if ok else "incorrect")
+            self._store.record(qid, "correct" if ok else "incorrect")
 
-        is_mastered = mastered(self.store, self.lib, qid)
+        is_mastered = mastered(self._store, self._lib, qid)
 
         # Only computed for a genuinely graded-and-recorded attempt --
         # mirrors session.py's own _show_learn_more, which likewise
@@ -500,7 +500,9 @@ class Api:
         # blocked code_handwritten similarity check, or a missing
         # JDK/grader).
         show_learn_more = (
-            self.lib.learn_more_on_right if ok else self.lib.learn_more_on_wrong
+            self._lib.learn_more_on_right
+            if ok
+            else self._lib.learn_more_on_wrong
         )
         learn_more = (
             learn_more_text(q, ok) if record and show_learn_more else None
@@ -511,7 +513,7 @@ class Api:
         # same record gating as learn_more above.
         solution = (
             q.blocks.get("solution")
-            if record and self.lib.practice_mode
+            if record and self._lib.practice_mode
             else None
         )
 
@@ -520,8 +522,8 @@ class Api:
             "feedback": feedback,
             "solution": solution,
             "learn_more": learn_more,
-            "streak": self.store.streak(qid),
-            "mastery": effective_mastery(self.lib, qid),
+            "streak": self._store.streak(qid),
+            "mastery": effective_mastery(self._lib, qid),
             "mastered": is_mastered,
             # Whether the Question pane should fetch a new question
             # (next_question()) or stay on this one ("Try again") --
@@ -537,7 +539,7 @@ class Api:
             # True for a later incorrect attempt on an already-mastered
             # question.
             "advance": ok
-            and (is_mastered or next_question(self.store, self.lib) != qid),
+            and (is_mastered or next_question(self._store, self._lib) != qid),
         }
 
     def _check_handwritten_similarity(self, qid, response):
@@ -613,16 +615,16 @@ class Api:
         """
         self._ensure_ready()
 
-        if not self.store.goals:
+        if not self._store.goals:
             return []
 
         plan = build_plan(
-            self.lib,
-            self.store.goals,
-            mastered_set(self.store, self.lib),
-            struggling_set(self.store, self.lib),
-            last_attempt_map(self.store, self.lib),
-            require_full_pools=self.lib.require_full_pools,
+            self._lib,
+            self._store.goals,
+            mastered_set(self._store, self._lib),
+            struggling_set(self._store, self._lib),
+            last_attempt_map(self._store, self._lib),
+            require_full_pools=self._lib.require_full_pools,
         )
 
         pool_by_qid = {}
@@ -632,12 +634,12 @@ class Api:
         return [
             {
                 "id": qid,
-                "title": self.lib.questions[qid].title,
-                "mark": status_mark(self.store, self.lib, qid),
+                "title": self._lib.questions[qid].title,
+                "mark": status_mark(self._store, self._lib, qid),
                 "pool": pool_by_qid.get(qid),
             }
             for qid in plan.order
-            if qid in self.lib.questions
+            if qid in self._lib.questions
         ]
 
     def get_plan_tree(self, current_qid=None, inverted=False):
@@ -720,7 +722,7 @@ class Api:
         ``next_question()`` pick at all (nothing to practice, or
         everything mastered), or if it teaches no concept of its own,
         every question is selectable -- there's nothing left to be
-        "ahead of". Under ``self.lib.practice_mode``, every question
+        "ahead of". Under ``self._lib.practice_mode``, every question
         is selectable unconditionally -- its own separate gate here,
         distinct from :func:`pblearn.session.unlocked`, needs the
         same override since this method never calls ``unlocked()``
@@ -730,18 +732,18 @@ class Api:
         """
         self._ensure_ready()
 
-        if not self.store.goals:
+        if not self._store.goals:
             return {"roots": []}
 
         plan = build_plan(
-            self.lib,
-            self.store.goals,
-            mastered_set(self.store, self.lib),
-            struggling_set(self.store, self.lib),
-            last_attempt_map(self.store, self.lib),
-            require_full_pools=self.lib.require_full_pools,
+            self._lib,
+            self._store.goals,
+            mastered_set(self._store, self._lib),
+            struggling_set(self._store, self._lib),
+            last_attempt_map(self._store, self._lib),
+            require_full_pools=self._lib.require_full_pools,
         )
-        summary = summarize_by_concepts(self.lib, plan)
+        summary = summarize_by_concepts(self._lib, plan)
         depths = concept_depths(summary)
 
         roots_for_tree = summary.roots
@@ -774,13 +776,13 @@ class Api:
             ]
             children_of = dependents
 
-        next_qid = next_question(self.store, self.lib)
+        next_qid = next_question(self._store, self._lib)
         current = current_qid if current_qid is not None else next_qid
 
         next_depth = None
-        if next_qid is not None and self.lib.questions[next_qid].teaches:
+        if next_qid is not None and self._lib.questions[next_qid].teaches:
             next_depth = max(
-                depths.get(c, 0) for c in self.lib.questions[next_qid].teaches
+                depths.get(c, 0) for c in self._lib.questions[next_qid].teaches
             )
 
         seen = set()
@@ -796,10 +798,10 @@ class Api:
             depth = depths.get(concept, 0)
             qids = summary.concept_questions.get(concept, [])
             marks = {
-                qid: status_mark(self.store, self.lib, qid) for qid in qids
+                qid: status_mark(self._store, self._lib, qid) for qid in qids
             }
             done = sum(1 for m in marks.values() if m == "✓")
-            max_providers = len(providers(self.lib, concept))
+            max_providers = len(providers(self._lib, concept))
 
             return {
                 "name": concept,
@@ -811,11 +813,11 @@ class Api:
                 "questions": [
                     {
                         "id": qid,
-                        "title": self.lib.questions[qid].title,
+                        "title": self._lib.questions[qid].title,
                         "mark": marks[qid],
                         "current": qid == current,
                         "selectable": (
-                            self.lib.practice_mode
+                            self._lib.practice_mode
                             or marks[qid] == "✓"
                             or next_depth is None
                             or depth >= next_depth
@@ -838,7 +840,7 @@ class Api:
         """
         self._ensure_ready()
 
-        return _question_payload(self.lib.questions[qid], self.lib)
+        return _question_payload(self._lib.questions[qid], self._lib)
 
     def get_goals(self):
         """Return the current goal names, in the order they were
@@ -846,7 +848,7 @@ class Api:
         """
         self._ensure_ready()
 
-        return list(self.store.goals)
+        return list(self._store.goals)
 
     def add_goal(self, name):
         """Validate and add a goal, matching ``goal add``'s own
@@ -865,9 +867,9 @@ class Api:
 
         try:
             if name.strip() == plain:
-                self.lib.expand(name)
+                self._lib.expand(name)
             else:
-                opts = providers(self.lib, plain)
+                opts = providers(self._lib, plain)
                 if count > len(opts):
                     raise LibraryError(
                         "goal %r requires %d of %r but only %d "
@@ -876,9 +878,9 @@ class Api:
         except LibraryError as e:
             return {"ok": False, "error": str(e)}
 
-        if name not in self.store.goals:
-            self.store.goals.append(name)
-        self.store.save()
+        if name not in self._store.goals:
+            self._store.goals.append(name)
+        self._store.save()
 
         return {"ok": True, "error": None}
 
@@ -890,8 +892,8 @@ class Api:
         if refused:
             return refused
 
-        self.store.data["goals"] = [g for g in self.store.goals if g != name]
-        self.store.save()
+        self._store.data["goals"] = [g for g in self._store.goals if g != name]
+        self._store.save()
 
         return {"ok": True}
 
@@ -913,7 +915,7 @@ class Api:
 
         entries = [
             {"name": self._pool_name(g), "count": parse_requirement(g)[0]}
-            for g in self.store.goals
+            for g in self._store.goals
             if self._pool_name(g)
         ]
         return sorted(entries, key=lambda e: e["name"])
@@ -953,20 +955,20 @@ class Api:
         try:
             if recursive:
                 plan = build_plan(
-                    self.lib,
+                    self._lib,
                     [name],
-                    mastered_set(self.store, self.lib),
-                    struggling_set(self.store, self.lib),
-                    last_attempt_map(self.store, self.lib),
-                    require_full_pools=self.lib.require_full_pools,
+                    mastered_set(self._store, self._lib),
+                    struggling_set(self._store, self._lib),
+                    last_attempt_map(self._store, self._lib),
+                    require_full_pools=self._lib.require_full_pools,
                 )
-                found = prerequisite_concepts(self.lib, plan)
-                if name in self.lib.concepts:
+                found = prerequisite_concepts(self._lib, plan)
+                if name in self._lib.concepts:
                     found = found | {name}
                 counts = {
-                    c: min(n, len(providers(self.lib, c)))
+                    c: min(n, len(providers(self._lib, c)))
                     for c in found
-                    if len(providers(self.lib, c)) > 1
+                    if len(providers(self._lib, c)) > 1
                 }
                 if not counts:
                     return {
@@ -976,7 +978,7 @@ class Api:
                         "prerequisites." % name,
                     }
             else:
-                opts = providers(self.lib, name)
+                opts = providers(self._lib, name)
                 if n > len(opts):
                     return {
                         "ok": False,
@@ -988,14 +990,14 @@ class Api:
             return {"ok": False, "error": str(e)}
 
         goals = [
-            g for g in self.store.goals if self._pool_name(g) not in counts
+            g for g in self._store.goals if self._pool_name(g) not in counts
         ]
         goals += [
             "%d of %s" % (count, concept)
             for concept, count in sorted(counts.items())
         ]
-        self.store.data["goals"] = goals
-        self.store.save()
+        self._store.data["goals"] = goals
+        self._store.save()
 
         return {"ok": True, "error": None}
 
@@ -1007,10 +1009,10 @@ class Api:
         if refused:
             return refused
 
-        self.store.data["goals"] = [
-            g for g in self.store.goals if self._pool_name(g) != name
+        self._store.data["goals"] = [
+            g for g in self._store.goals if self._pool_name(g) != name
         ]
-        self.store.save()
+        self._store.save()
 
         return {"ok": True}
 
@@ -1020,10 +1022,10 @@ class Api:
         if refused:
             return refused
 
-        self.store.data["goals"] = [
-            g for g in self.store.goals if not self._pool_name(g)
+        self._store.data["goals"] = [
+            g for g in self._store.goals if not self._pool_name(g)
         ]
-        self.store.save()
+        self._store.save()
 
         return {"ok": True}
 
@@ -1037,9 +1039,9 @@ class Api:
             {
                 "name": name,
                 "goals": list(goals),
-                "active": name == self.store.active,
+                "active": name == self._store.active,
             }
-            for name, goals in sorted(self.store.plans.items())
+            for name, goals in sorted(self._store.plans.items())
         ]
 
     def new_plan(self, name, force=False):
@@ -1070,14 +1072,14 @@ class Api:
                 "needs_force": False,
             }
 
-        if name in self.store.plans and not force:
+        if name in self._store.plans and not force:
             return {
                 "ok": False,
                 "error": "A plan named %r already exists." % name,
                 "needs_force": True,
             }
 
-        if self.store.active is None and self.store.goals and not force:
+        if self._store.active is None and self._store.goals and not force:
             return {
                 "ok": False,
                 "error": "Current goals aren't saved. Starting a new "
@@ -1085,7 +1087,7 @@ class Api:
                 "needs_force": True,
             }
 
-        self.store.new_plan(name, [])
+        self._store.new_plan(name, [])
 
         return {"ok": True, "error": None, "needs_force": False}
 
@@ -1111,7 +1113,7 @@ class Api:
                 "needs_force": False,
             }
 
-        replaces = name in self.store.plans and name != self.store.active
+        replaces = name in self._store.plans and name != self._store.active
         if replaces and not force:
             return {
                 "ok": False,
@@ -1119,7 +1121,7 @@ class Api:
                 "needs_force": True,
             }
 
-        self.store.save_plan(name, None)
+        self._store.save_plan(name, None)
 
         return {"ok": True, "error": None, "needs_force": False}
 
@@ -1137,14 +1139,14 @@ class Api:
         if refused:
             return refused
 
-        if name not in self.store.plans:
+        if name not in self._store.plans:
             return {
                 "ok": False,
                 "error": "No plan named %r." % name,
                 "needs_force": False,
             }
 
-        if self.store.active is None and self.store.goals and not force:
+        if self._store.active is None and self._store.goals and not force:
             return {
                 "ok": False,
                 "error": "Current goals aren't saved. Switching "
@@ -1152,7 +1154,7 @@ class Api:
                 "needs_force": True,
             }
 
-        self.store.use_plan(name)
+        self._store.use_plan(name)
 
         return {"ok": True, "error": None, "needs_force": False}
 
@@ -1173,7 +1175,7 @@ class Api:
         if refused:
             return refused
 
-        if src not in self.store.plans:
+        if src not in self._store.plans:
             return {
                 "ok": False,
                 "error": "No plan named %r." % src,
@@ -1194,7 +1196,7 @@ class Api:
                 "needs_force": False,
             }
 
-        replaces = dst in self.store.plans and dst != self.store.active
+        replaces = dst in self._store.plans and dst != self._store.active
         if replaces and not force:
             return {
                 "ok": False,
@@ -1202,7 +1204,7 @@ class Api:
                 "needs_force": True,
             }
 
-        self.store.copy_plan(src, dst)
+        self._store.copy_plan(src, dst)
 
         return {"ok": True, "error": None, "needs_force": False}
 
@@ -1215,10 +1217,10 @@ class Api:
         if refused:
             return refused
 
-        if name not in self.store.plans:
+        if name not in self._store.plans:
             return {"ok": False, "error": "No plan named %r." % name}
 
-        self.store.delete_plan(name)
+        self._store.delete_plan(name)
 
         return {"ok": True, "error": None}
 
@@ -1228,7 +1230,7 @@ class Api:
         """
         self._ensure_ready()
 
-        home = self.store.home
+        home = self._store.home
 
         return {
             "home": home,
@@ -1240,7 +1242,7 @@ class Api:
         """Return the current home-wide mastery override and
         require-full-pools flag (or their defaults, if unset).
 
-        Reads them straight from ``self.lib`` (already resolved by
+        Reads them straight from ``self._lib`` (already resolved by
         ``load_library``) rather than re-reading ``.pblearnrc``
         directly here -- for a locked clone these are always at
         their compiled-in defaults, for the same reason
@@ -1249,8 +1251,8 @@ class Api:
         self._ensure_ready()
 
         return {
-            "mastery_override": self.lib.mastery_override,
-            "require_full_pools": self.lib.require_full_pools,
+            "mastery_override": self._lib.mastery_override,
+            "require_full_pools": self._lib.require_full_pools,
         }
 
     def save_mastery_settings(self, mastery_override, require_full_pools):
@@ -1279,7 +1281,7 @@ class Api:
             # either -- the one spot that writes it is this method.
             return {"ok": False, "error": "N must be a whole number >= 1."}
 
-        home = self.store.home
+        home = self._store.home
 
         try:
             if mastery_override is None:
@@ -1291,7 +1293,7 @@ class Api:
                 home,
                 {"pool.require_full": str(bool(require_full_pools)).lower()},
             )
-            self.lib = load_library(
+            self._lib = load_library(
                 default_paths(home), only=default_only(), home=home
             )
         except (LibraryError, RCError, OSError) as e:
@@ -1302,17 +1304,17 @@ class Api:
     def get_code_handwritten_settings(self):
         """Return the current home-wide code_handwritten setting as
         ``{concept: count}`` (``count`` a non-negative int or the
-        literal ``"all"``), straight from ``self.lib`` (already
+        literal ``"all"``), straight from ``self._lib`` (already
         resolved by ``load_library``), empty if none is set.
         """
         self._ensure_ready()
 
-        return dict(self.lib.code_handwritten)
+        return dict(self._lib.code_handwritten)
 
     def get_code_handwritten_shortfalls(self):
         """Return the current home-wide code_handwritten shortfalls
         as ``{concept: {"requested", "available"}}``, straight from
-        ``self.lib`` (already resolved by ``load_library``), empty
+        ``self._lib`` (already resolved by ``load_library``), empty
         if none exist.
 
         Lets the frontend re-show its shortfall dialog on "Apply
@@ -1325,7 +1327,7 @@ class Api:
         """
         self._ensure_ready()
 
-        return dict(self.lib.code_handwritten_shortfalls)
+        return dict(self._lib.code_handwritten_shortfalls)
 
     def get_code_handwritten_eligible_counts(self):
         """Return ``{concept: count}`` -- how many of each concept's
@@ -1341,8 +1343,8 @@ class Api:
         self._ensure_ready()
 
         return {
-            concept: len(self.lib.code_handwritten_candidates(concept))
-            for concept in self.lib.concepts
+            concept: len(self._lib.code_handwritten_candidates(concept))
+            for concept in self._lib.concepts
         }
 
     def save_code_handwritten_settings(self, mix):
@@ -1384,7 +1386,7 @@ class Api:
                     "shortfalls": {},
                 }
 
-        home = self.store.home
+        home = self._store.home
 
         try:
             previously = set(rc_code_handwritten(home))
@@ -1402,7 +1404,7 @@ class Api:
                     for concept, count in mix.items()
                 },
             )
-            self.lib = load_library(
+            self._lib = load_library(
                 default_paths(home), only=default_only(), home=home
             )
         except (LibraryError, RCError, OSError) as e:
@@ -1411,14 +1413,14 @@ class Api:
         return {
             "ok": True,
             "error": None,
-            "shortfalls": self.lib.code_handwritten_shortfalls,
+            "shortfalls": self._lib.code_handwritten_shortfalls,
         }
 
     def get_practice_mode(self):
         """Return the current home-wide practice-mode flag (or its
         default, if unset).
 
-        Reads it straight from ``self.lib`` (already resolved by
+        Reads it straight from ``self._lib`` (already resolved by
         ``load_library``) rather than re-reading ``.pblearnrc``
         directly here -- for a locked clone it's always at its
         compiled-in default, for the same reason
@@ -1426,7 +1428,7 @@ class Api:
         """
         self._ensure_ready()
 
-        return {"practice_mode": self.lib.practice_mode}
+        return {"practice_mode": self._lib.practice_mode}
 
     def save_practice_mode(self, enabled):
         """Persist ``practice.mode`` into ``.pblearnrc`` and reload
@@ -1439,11 +1441,11 @@ class Api:
         if refused:
             return refused
 
-        home = self.store.home
+        home = self._store.home
 
         try:
             write_rc(home, {"practice.mode": str(bool(enabled)).lower()})
-            self.lib = load_library(
+            self._lib = load_library(
                 default_paths(home), only=default_only(), home=home
             )
         except (LibraryError, RCError, OSError) as e:
@@ -1455,7 +1457,7 @@ class Api:
         """Return the current home-wide mc-choice-randomization flag
         (or its default, if unset).
 
-        Reads it straight from ``self.lib`` (already resolved by
+        Reads it straight from ``self._lib`` (already resolved by
         ``load_library``) rather than re-reading ``.pblearnrc``
         directly here -- for a locked clone it's always at its
         compiled-in default, for the same reason
@@ -1463,7 +1465,7 @@ class Api:
         """
         self._ensure_ready()
 
-        return {"randomize_mc_choices": self.lib.randomize_mc_choices}
+        return {"randomize_mc_choices": self._lib.randomize_mc_choices}
 
     def save_mc_randomize(self, enabled):
         """Persist ``mc.randomize_choices`` into ``.pblearnrc`` and
@@ -1476,11 +1478,11 @@ class Api:
         if refused:
             return refused
 
-        home = self.store.home
+        home = self._store.home
 
         try:
             write_rc(home, {"mc.randomize_choices": str(bool(enabled)).lower()})
-            self.lib = load_library(
+            self._lib = load_library(
                 default_paths(home), only=default_only(), home=home
             )
         except (LibraryError, RCError, OSError) as e:
@@ -1492,7 +1494,7 @@ class Api:
         """Return the current home-wide learn_more-on-wrong/-right
         flags (or their defaults, if unset).
 
-        Reads them straight from ``self.lib`` (already resolved by
+        Reads them straight from ``self._lib`` (already resolved by
         ``load_library``) rather than re-reading ``.pblearnrc``
         directly here -- for a locked clone both are always at their
         compiled-in default, for the same reason
@@ -1501,8 +1503,8 @@ class Api:
         self._ensure_ready()
 
         return {
-            "learn_more_on_wrong": self.lib.learn_more_on_wrong,
-            "learn_more_on_right": self.lib.learn_more_on_right,
+            "learn_more_on_wrong": self._lib.learn_more_on_wrong,
+            "learn_more_on_right": self._lib.learn_more_on_right,
         }
 
     def save_learn_more_settings(self, on_wrong, on_right):
@@ -1516,7 +1518,7 @@ class Api:
         if refused:
             return refused
 
-        home = self.store.home
+        home = self._store.home
 
         try:
             write_rc(
@@ -1526,7 +1528,7 @@ class Api:
                     "learn_more.on_right": str(bool(on_right)).lower(),
                 },
             )
-            self.lib = load_library(
+            self._lib = load_library(
                 default_paths(home), only=default_only(), home=home
             )
         except (LibraryError, RCError, OSError) as e:
@@ -1536,12 +1538,12 @@ class Api:
 
     def get_type_mix_settings(self):
         """Return the current home-wide type_mix setting as
-        ``{concept: {type: weight}}``, straight from ``self.lib``
+        ``{concept: {type: weight}}``, straight from ``self._lib``
         (already resolved by ``load_library``), empty if none is set.
         """
         self._ensure_ready()
 
-        return dict(self.lib.type_mix)
+        return dict(self._lib.type_mix)
 
     def get_concept_type_counts(self):
         """Return ``{concept: {type: count}}`` for every concept that
@@ -1554,10 +1556,10 @@ class Api:
         self._ensure_ready()
 
         counts = {}
-        for concept, qids in self.lib.concepts.items():
+        for concept, qids in self._lib.concepts.items():
             by_type = {}
             for qid in qids:
-                t = self.lib.questions[qid].type
+                t = self._lib.questions[qid].type
                 by_type[t] = by_type.get(t, 0) + 1
             counts[concept] = by_type
 
@@ -1597,7 +1599,7 @@ class Api:
                         "number." % qtype,
                     }
 
-        home = self.store.home
+        home = self._store.home
 
         try:
             previously = set(rc_type_mix(home))
@@ -1615,7 +1617,7 @@ class Api:
                     for concept, weights in mix.items()
                 },
             )
-            self.lib = load_library(
+            self._lib = load_library(
                 default_paths(home), only=default_only(), home=home
             )
         except (LibraryError, RCError, OSError) as e:
@@ -1896,7 +1898,7 @@ class Api:
         Refused for a locked clone, the same category as
         :meth:`save_module_settings`: this mints clones *of* the
         current session, and needs the teacher's own real
-        ``self.lib``/``self.store`` to do it, neither of which a
+        ``self._lib``/``self._store`` to do it, neither of which a
         clone has anything meaningful to offer. The roster is always
         written as ``pblearn-roster.json`` inside ``out_dir`` --
         unlike :func:`pblearn.mint.mint_clones`'s own default, which
@@ -1929,8 +1931,8 @@ class Api:
 
         try:
             rows = mint.mint_clones(
-                self.lib,
-                self.store,
+                self._lib,
+                self._store,
                 "active",
                 out_dir,
                 count,
@@ -1990,16 +1992,16 @@ class Api:
 
         import webview
 
-        mastered = mastered_set(self.store, self.lib)
+        mastered = mastered_set(self._store, self._lib)
         plan = build_plan(
-            self.lib,
-            self.store.goals,
+            self._lib,
+            self._store.goals,
             mastered,
-            struggling_set(self.store, self.lib),
-            last_attempt_map(self.store, self.lib),
-            require_full_pools=self.lib.require_full_pools,
+            struggling_set(self._store, self._lib),
+            last_attempt_map(self._store, self._lib),
+            require_full_pools=self._lib.require_full_pools,
         )
-        summary = summarize_by_concepts(self.lib, plan)
+        summary = summarize_by_concepts(self._lib, plan)
         concept_tree = mastered_concept_tree(summary, mastered)
 
         payload = badge.build_payload(
@@ -2008,7 +2010,7 @@ class Api:
             mastered,
             mastered_concepts=concept_tree,
             settings=self.frozen_settings,
-            practice_mode=self.lib.practice_mode,
+            practice_mode=self._lib.practice_mode,
         )
         payload_bytes = badge.canonical_bytes(payload)
         private_pem = clone.read_clone_key(self.home, self._key)
@@ -2051,13 +2053,13 @@ class Api:
         try:
             store, lib = _open_home(path)
         except (LibraryError, RCError, OSError, clone.CloneError) as e:
-            return {"ok": False, "error": str(e), "home": self.store.home}
+            return {"ok": False, "error": str(e), "home": self._store.home}
 
-        self.store = store
-        self.lib = lib
+        self._store = store
+        self._lib = lib
         self.handwritten_originals = {}
 
-        return {"ok": True, "error": None, "home": self.store.home}
+        return {"ok": True, "error": None, "home": self._store.home}
 
     def open_clone(self, path):
         """Switch this session into a locked clone, pending its own
@@ -2101,8 +2103,8 @@ class Api:
         self.home = path
         self.is_clone = True
         self.authenticated = False
-        self.lib = None
-        self.store = None
+        self._lib = None
+        self._store = None
         self._key = None
         self.clone_meta = None
         self.frozen_settings = None
@@ -2125,7 +2127,7 @@ class Api:
         if refused:
             return refused
 
-        home = self.store.home
+        home = self._store.home
         updates = {
             "modules.path": ", ".join(module_paths),
             "modules.include_bundled": "true" if include_bundled else "false",
@@ -2133,7 +2135,7 @@ class Api:
 
         try:
             write_rc(home, updates)
-            self.lib = load_library(
+            self._lib = load_library(
                 default_paths(home), only=default_only(), home=home
             )
         except (LibraryError, RCError, OSError) as e:
