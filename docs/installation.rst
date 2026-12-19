@@ -20,19 +20,21 @@ behind. From then on, that shortcut runs the real
 ``python -m pblearn.gui`` inside that environment. Technically this
 is *unfrozen* — ``sys.frozen`` is false, same as "running from
 source" below — but unlike a typical from-source run, nobody needs
-to install or configure a Java/Tesseract/Python toolchain by hand:
-the launcher's own environment activation (``conda run -n <env>
---no-capture-output``) guarantees ``java``/``tesseract`` already
-resolve on ``PATH`` (and ``JAVA_HOME`` is set) before pblearn ever
-starts, confirmed directly against a real conda installation. See
-`Which interpreter/compiler grades a question`_ below for exactly
-how this fits into that precedence.
+to install or configure a Java toolchain or the OCR packages by
+hand: the installer pip-installs ``paddleocr``/``paddlepaddle``
+straight into the environment (see `Dependencies by feature`_
+below), and the launcher's own environment activation (``conda run
+-n <env> --no-capture-output``) guarantees ``java`` already resolves
+on ``PATH`` (and ``JAVA_HOME`` is set) before pblearn ever starts,
+confirmed directly against a real conda installation. See `Which
+interpreter/compiler grades a question`_ below for exactly how this
+fits into that precedence.
 
 **Running from source** ("unfrozen") means cloning the repository and
 running ``python3 -m pblearn`` yourself, as :doc:`quickstart`
 describes — you supply the Python interpreter (and whatever it has
-installed, including any Java/Tesseract toolchain), stdlib-only for
-pblearn's own core.
+installed, including any Java toolchain and the OCR packages),
+stdlib-only for pblearn's own core.
 
 Which one you're using matters most for ``code``/``code_handwritten``
 questions (see :ref:`the code-type section <code-languages>` in
@@ -111,7 +113,19 @@ install already bundles all of them:
 
 * The GUI (``python3 -m pblearn gui``) needs ``pywebview``.
 * ``code_handwritten`` questions (OCR'ing a photo of handwritten
-  code) need ``pytesseract`` and Tesseract OCR itself.
+  code) need ``paddleocr`` and ``paddlepaddle`` -- roughly 790MB
+  installed (``paddlepaddle`` itself is about 700MB of that; the
+  rest is ``paddleocr``/``paddlex`` plus the OCR model weights they
+  download on first use). This is a meaningfully larger dependency
+  than most of pblearn's other optional pieces, chosen deliberately
+  anyway: being able to grade handwritten work at all, not just
+  typed code, is one of pblearn's distinguishing features (see
+  "What this is" in the project's own ``CLAUDE.md``), and a
+  genuinely working OCR engine is what makes that feature usable in
+  practice rather than just nominally supported. See
+  ``wiki/decisions/ocr-package-investigation.md`` in the repository
+  (not published with these docs) for how this package was chosen
+  over the alternatives that were tried.
 * ``math_expr`` questions (see :ref:`the math_expr section <math-expr>`
   in :doc:`questions/format`) need ``sympy``, plus an *exact*-pinned
   ``antlr4-python3-runtime`` (never "latest") if any student might
@@ -171,9 +185,12 @@ The one real difference is *who* guarantees step (2) finds something
 usable: under a typical from-source run, that's the student/teacher's
 own job (installing a JDK and putting it on ``PATH`` themselves);
 under conda-distributed, the launcher's own ``conda run -n <env>
---no-capture-output`` activation step already guarantees
-``java``/``tesseract`` resolve correctly before pblearn even starts,
-so nobody has to do that by hand.
+--no-capture-output`` activation step already guarantees ``java``
+resolves correctly before pblearn even starts, so nobody has to do
+that by hand. (OCR's ``paddleocr``/``paddlepaddle`` need no ``PATH``
+activation at all, unlike the Tesseract they replaced -- they're
+plain pip-installed packages the installer already put straight
+into the environment's ``site-packages``.)
 
 Separately, **extra library/module search directories**
 (``grading.<language>.extra_path`` in ``.pblearnrc``, a comma-

@@ -9,8 +9,8 @@ line:
    $ python3 -m pblearn gui
 
 This needs ``pywebview`` installed (``code_handwritten`` questions
-specifically also need ``pytesseract`` and the Tesseract OCR binary;
-see :doc:`index`). There is a second way to start the same program,
+specifically also need ``paddleocr`` and ``paddlepaddle``; see
+:doc:`index`). There is a second way to start the same program,
 ``python3 -m pblearn.gui`` — note the ``.`` in place of the space.
 This runs the GUI's own module directly, bypassing the ``pblearn``
 command's argument parsing entirely, rather than going through it as

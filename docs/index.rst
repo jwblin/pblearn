@@ -25,8 +25,9 @@ Two aspects set this program apart:
 
 pblearn's core (everything except the GUI) is written in Python 3.8+ using
 only the standard library; the GUI adds ``pywebview`` for the window
-itself and, for ``code_handwritten`` questions specifically, ``pytesseract``
-and Tesseract OCR. A teacher can also mint password-locked, GUI-only
+itself and, for ``code_handwritten`` questions specifically,
+``paddleocr`` and ``paddlepaddle`` for OCR. A teacher can also mint
+password-locked, GUI-only
 clones of a plan for students (see :doc:`locked-clones`), which needs
 ``cryptography``, and ``qrcode``/``Pillow`` for its certificates;
 batch-verifying several certificates from the GUI and exporting the

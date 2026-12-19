@@ -21,7 +21,7 @@ autodoc_member_order = "bysource"
 # pblearn.gui needs these to actually run, but autodoc imports the real
 # module to pull docstrings -- mocked so the docs still build without
 # them installed, same as the CLI itself needs none of them.
-autodoc_mock_imports = ["webview", "pytesseract", "PIL"]
+autodoc_mock_imports = ["webview", "paddleocr"]
 exclude_patterns = ["_build"]
 html_theme = "alabaster"
 

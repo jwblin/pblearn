@@ -108,7 +108,7 @@ is actually attempted, so importing ``pblearn.session``/``pblearn.cli``
 never requires the GUI's extra dependencies.
 
 Those extra dependencies — ``pywebview`` for the window itself, and
-``pytesseract``/Tesseract for OCR — are why the GUI is a separate
+``paddleocr``/``paddlepaddle`` for OCR — are why the GUI is a separate
 subpackage rather than part of the stdlib-only core described below:
 nothing outside ``pblearn/gui/`` imports any of them. Running
 ``python3 -m pblearn.gui`` starts a local, loopback-only HTTP server
@@ -189,12 +189,13 @@ please preserve them when changing the code.
   under ``pblearn/`` except ``gui/`` has no third-party runtime dependency,
   so a student can run the CLI with nothing but a Python interpreter.
   ``pblearn/gui/`` is the one deliberate exception (see `GUI front end`_
-  above) — it needs ``pywebview``, and ``pytesseract``/Tesseract for
-  ``code_handwritten`` questions specifically. ``clone.py`` is a second,
-  narrower exception: it needs ``cryptography``, imported lazily inside
-  only the functions that actually encrypt/decrypt/sign/verify (the
-  same lazy-import precedent ``session.py`` already set for
-  ``pytesseract``), so a plain ``import pblearn.clone`` — and therefore
+  above) — it needs ``pywebview``, and ``paddleocr``/``paddlepaddle``
+  for ``code_handwritten`` questions specifically. ``clone.py`` is a
+  second, narrower exception: it needs ``cryptography``, imported
+  lazily inside only the functions that actually
+  encrypt/decrypt/sign/verify (the same lazy-import precedent
+  ``session.py`` already set for ``paddleocr``), so a plain
+  ``import pblearn.clone`` — and therefore
   ordinary pblearn use of any kind — never requires it. ``badge.py``
   adds ``qrcode``/``Pillow`` the same lazy way, inside
   :func:`~pblearn.badge.render_png` only. These three only matter for
@@ -303,7 +304,7 @@ Conventions to follow when adding tests:
 * A handful of tests exercise ``language: java`` grading (and the
   bundled ``intro_java`` module) against a real JDK, rather than
   mocking ``javac``/``java`` -- same approach the existing OCR tests
-  take with a real Tesseract install. Run
+  take with a real PaddleOCR install. Run
   ``javac -version``/``java -version`` first if those tests fail
   unexpectedly.
 * Format before committing (``black -l 80 pblearn tests --check``), and
