@@ -1795,6 +1795,8 @@
     moduleSettingsError.hidden = true;
     practiceModeSettingsError.hidden = true;
     masterySettingsError.hidden = true;
+    mcRandomizeSettingsError.hidden = true;
+    learnMoreSettingsError.hidden = true;
     codeSettingsError.hidden = true;
     minSimilaritySettingsError.hidden = true;
     typeMixSettingsError.hidden = true;
@@ -1803,6 +1805,7 @@
     setPracticeModeSettingsDirty(false);
     setMasterySettingsDirty(false);
     setMcRandomizeSettingsDirty(false);
+    setLearnMoreSettingsDirty(false);
     setCodeSettingsDirty(false);
     setMinSimilaritySettingsDirty(false);
     setTypeMixSettingsDirty(false);
@@ -1892,7 +1895,10 @@
     if (
       practiceModeSettingsDirty ||
       masterySettingsDirty ||
+      mcRandomizeSettingsDirty ||
+      learnMoreSettingsDirty ||
       codeSettingsDirty ||
+      minSimilaritySettingsDirty ||
       typeMixSettingsDirty ||
       pendingHomePath
     ) {
@@ -1903,9 +1909,17 @@
              every staged flag so a later app-exit doesn't ask about
              the same already-discarded changes all over again.
              Module settings aren't staged any more, so there's
-             nothing of theirs to clear here. */
+             nothing of theirs to clear here. Every flag checked
+             above gets cleared here too -- practiceModeSettingsDirty
+             was previously checked but never cleared, a real gap
+             that would have re-prompted about an already-discarded
+             practice/proficiency toggle on the very next open+close. */
+          setPracticeModeSettingsDirty(false);
           setMasterySettingsDirty(false);
+          setMcRandomizeSettingsDirty(false);
+          setLearnMoreSettingsDirty(false);
           setCodeSettingsDirty(false);
+          setMinSimilaritySettingsDirty(false);
           setTypeMixSettingsDirty(false);
           pendingHomePath = null;
           showCodeHandwrittenShortfallsIfAny(codeHandwrittenShortfalls);
