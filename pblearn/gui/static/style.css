@@ -754,12 +754,24 @@ button.rail-item:hover {
 .type-mix-apply-all-row { margin-top: 12px; }
 .modal-note.mint-no-password-note { margin-top: 12px; }
 .modal-note.mc-randomize-note { margin-top: 12px; }
-/* Gap above the editor block (so it doesn't sit flush against the
+/* Same gap-above-a-note need as .mc-randomize-note/.mint-no-password-note
+   above -- this one follows the "Code questions" section's own
+   "Apply to all current unconfigured concepts…" button (a
+   .settings-checkbox/button row, neither of which carries its own
+   margin-bottom), not a heading, so without this it sits flush
+   against the button above it -- confirmed directly via a headless
+   getBoundingClientRect() measurement (0px gap) before this fix. */
+.modal-note.similarity-note { margin-top: 12px; }
+/* Gap above each editor block (so it doesn't sit flush against the
    "Apply to all current unconfigured concepts…" button above it),
    and above its own Save/Cancel row (so it doesn't sit flush
-   against the count input above that). */
-#codeHandwrittenEditor { margin-top: 12px; }
-#codeHandwrittenEditor .goal-add-row { margin-top: 10px; }
+   against the last input above that) -- confirmed directly via the
+   same measurement technique that both gaps were 0px for
+   #typeMixEditor specifically before this fix was added to match
+   #codeHandwrittenEditor's own, pre-existing rule. */
+#codeHandwrittenEditor, #typeMixEditor { margin-top: 12px; }
+#codeHandwrittenEditor .goal-add-row,
+#typeMixEditor .goal-add-row { margin-top: 10px; }
 .goal-add-row input, .goal-add-row select {
   flex: 1;
   min-width: 0;
