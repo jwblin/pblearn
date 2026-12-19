@@ -513,6 +513,11 @@ action could otherwise silently discard something.
   dialog (via "Apply settings and exit" *or* the ✕) for as long as
   the shortfall stands, even if you don't touch this section that
   time; see :ref:`handwritten-code`.
+* **Minimum handwritten similarity** — a number field (0-100) for
+  ``ocr.min_similarity``, in the same "Code questions" section; see
+  :ref:`handwritten-similarity` for what it does. 0 (the default)
+  accepts anything, including a ``code_handwritten`` submission
+  rewritten entirely in the editor.
 * **Question type mix** — a list of concepts with a configured
   ``type_mix`` (each shown as "concept: type=weight, ..."), removable
   individually. "Add…" picks a concept from a dropdown of every
@@ -534,7 +539,8 @@ action could otherwise silently discard something.
 
 "Apply settings and exit" applies the remaining staged sections in
 order: first the Mode toggle, then the mastery/pool settings, then
-the code-questions setting, then the question type mix — each
+the code-questions setting, then the minimum handwritten similarity,
+then the question type mix — each
 written into the *current* home's ``.pblearnrc`` and the running
 library reloaded immediately, no relaunch needed — and only last, if
 a new data directory was staged, the switch itself (asking
@@ -549,8 +555,9 @@ dialog stays open on that step, without going on to the next one or
 closing.
 
 Module search directories, the Mode toggle, the mastery/pool
-settings, the code-questions setting and the question type mix are
-all per-home, like goals and plans, not global. Switching to a
+settings, the code-questions setting, the minimum handwritten
+similarity and the question type mix are all per-home, like goals
+and plans, not global. Switching to a
 different data directory shows that directory's own settings (empty,
 until you set some there, or apply some there for the sections that
 stay staged), not the ones in place before; switching back shows the

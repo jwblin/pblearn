@@ -627,9 +627,9 @@ CLI, the in-window editor in the GUI), where you fix any OCR mistakes
 before running it.
 
 When you submit, your edited code is compared against the original OCR'd
-text. If it has drifted too far — by default, if it is not at least 80%
-similar — the attempt is rejected *before* grading, and nothing is
-recorded:
+text. If a minimum similarity is configured (see below) and your edit has
+drifted below it, the attempt is rejected *before* grading, and nothing
+is recorded:
 
 .. code-block:: console
 
@@ -649,6 +649,35 @@ actually resemble what you handwrote. Once your edit is close enough, it
 is graded the normal ``code`` way (a ``tests`` or ``expected`` block;
 see :doc:`questions/format`), and mastery works exactly like any other
 ``code`` question.
+
+.. _handwritten-similarity:
+
+How similar an edit has to stay
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+**The default is 0%**, which never rejects anything -- real OCR can
+do a poor job even on neat handwriting, so requiring your final code
+to resemble its own OCR'd transcription by default would often
+reject correctly-handwritten work for the wrong reason. The
+mechanism above still exists, and is still home-wide configurable,
+in case you want to turn it back on:
+
+.. code-block:: console
+
+   $ python3 -m pblearn similarity set 80
+   Set minimum handwritten similarity: 80%
+   $ python3 -m pblearn similarity
+   Minimum handwritten similarity: 80%
+   $ python3 -m pblearn similarity clear
+   Cleared the minimum similarity (back to the default, 0%).
+
+This persists as ``.pblearnrc``'s ``ocr.min_similarity`` -- a single,
+home-wide 0-100 percent, the same student/home-side override category
+as ``mastery.override`` and ``pool.require_full`` (see
+:ref:`question-mastery`): it applies without editing any question
+file or the active plan's goals. The GUI's own Settings dialog has
+the same control, in its "Code questions" section, alongside the
+per-concept handwritten-requirement settings below.
 
 Requiring handwritten code for some of a concept's code questions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
