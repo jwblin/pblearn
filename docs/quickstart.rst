@@ -138,6 +138,12 @@ Commands
        line's mark and id. The three ``--sum-by-*`` options show
        concepts instead of questions; see ``plan`` above.
 
+This table covers the core workflow; home-wide settings commands
+(``mastery``, ``pool``, ``code``, ``similarity``, ``mc``,
+``type-mix``, ``learn-more``, ``practice-mode``) are documented in
+their own sections of :doc:`practice` instead, each alongside the
+``.pblearnrc`` setting and GUI control it corresponds to.
+
 Global options go before the command:
 
 ``--home DIR``
