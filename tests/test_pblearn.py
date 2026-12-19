@@ -5519,7 +5519,7 @@ class T(unittest.TestCase):
     def test_gui_bridge_upload_code_handwritten_blank_ocr_result(self):
         """upload_code_handwritten raises OcrError, rather than
         silently returning empty text, when OCR reads nothing at all
-        from the photo (pytesseract returns empty text rather than
+        from the photo (PaddleOCR returns an empty result rather than
         raising for one it can't make out -- a real upload reproduced
         exactly this: the editor went blank with no error shown at
         all). Also confirms the blank result is never stashed as the
@@ -5617,8 +5617,8 @@ class T(unittest.TestCase):
         self.assertEqual(self.store.attempts("ch1"), [])
 
     def test_session_code_handwritten_blank_ocr_result(self):
-        """A photo OCR reads nothing at all from (pytesseract returns
-        empty text rather than raising -- a real photo reproduced
+        """A photo OCR reads nothing at all from (PaddleOCR returns
+        an empty result rather than raising -- a real photo reproduced
         this directly: too blurry/oddly angled to make out) is
         reported clearly and records nothing, instead of silently
         writing an empty work file and leaving the student to
@@ -5986,7 +5986,7 @@ class T(unittest.TestCase):
         self.assertIn("JPEG or PNG", str(ctx.exception))
 
     def test_ocr_image_reads_real_text(self):
-        """A real Tesseract OCR pass on a generated image recovers
+        """A real PaddleOCR pass on a generated image recovers
         legible printed text.
         """
         from PIL import Image, ImageDraw, ImageFont
