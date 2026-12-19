@@ -240,6 +240,17 @@ def main(argv=None, io=None):
         help="default: show the current override; or 'set N'/'clear'",
     )
 
+    sm = sub.add_parser(
+        "similarity",
+        help="how similar an edited code_handwritten submission must "
+        "stay to its handwritten OCR'd original: similarity set N|clear",
+    )
+    sm.add_argument(
+        "names",
+        nargs="*",
+        help="default: show the current value; or 'set N' (0-100)/'clear'",
+    )
+
     cs = sub.add_parser(
         "code",
         help="how many of a concept's code questions practice as "
@@ -476,6 +487,7 @@ POOL_ACTIONS = (
     "allow-partial",
 )
 MASTERY_ACTIONS = ("set", "clear")
+SIMILARITY_ACTIONS = ("set", "clear")
 CODE_ACTIONS = ("set", "clear", "list")
 PRACTICE_MODE_ACTIONS = ("enable", "disable")
 MC_ACTIONS = ("randomize", "no-randomize")
@@ -1547,6 +1559,62 @@ def _mastery_action(a, store, say):
     return 0
 
 
+def _similarity_action(a, store, say):
+    """Run ``similarity set N|clear``, or bare ``similarity`` to show
+    the current value; returns an exit code.
+
+    Persists as ``.pblearnrc``'s ``ocr.min_similarity`` -- a single,
+    home-wide 0-100 percent threshold (see
+    :func:`pblearn.gui.ocr.check_similarity`,
+    :data:`pblearn.gui.ocr.DEFAULT_MIN_SIMILARITY`) for how similar an
+    edited ``code_handwritten`` submission must stay to its own OCR'd
+    handwritten original before it's graded at all. This never
+    touches a question file.
+    """
+    if not a.names:
+        try:
+            current = rc_int(store.home, "ocr.min_similarity", None)
+        except RCError as e:
+            say("error: %s" % e)
+            return 1
+
+        say(
+            "Minimum handwritten similarity: %d%%" % current
+            if current is not None
+            else "No minimum similarity set (default: 0%)."
+        )
+        return 0
+
+    action, args = a.names[0], a.names[1:]
+    if action not in SIMILARITY_ACTIONS:
+        say("error: unknown similarity action %r" % action)
+        return 1
+
+    if action == "clear":
+        remove_rc(store.home, ["ocr.min_similarity"])
+        say("Cleared the minimum similarity (back to the default, 0%).")
+        return 0
+
+    # action == "set"
+    if len(args) != 1:
+        say("error: similarity set needs N")
+        return 1
+
+    try:
+        n = int(args[0])
+    except ValueError:
+        say("error: N must be a whole number")
+        return 1
+
+    if not 0 <= n <= 100:
+        say("error: N must be from 0 to 100")
+        return 1
+
+    write_rc(store.home, {"ocr.min_similarity": str(n)})
+    say("Set minimum handwritten similarity: %d%%" % n)
+    return 0
+
+
 def _parse_code_handwritten_count(value, say):
     """Parse one ``N|all`` string into a non-negative ``int`` or the
     literal ``"all"``; ``say``-s the specific problem and returns
@@ -2092,6 +2160,9 @@ def run(a, lib, store, io):
 
     elif a.cmd == "mastery":
         return _mastery_action(a, store, say)
+
+    elif a.cmd == "similarity":
+        return _similarity_action(a, store, say)
 
     elif a.cmd == "code":
         return _code_action(a, lib, store, say)

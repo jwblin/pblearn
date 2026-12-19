@@ -439,7 +439,7 @@ def _code_handwritten(q, lib, store, io):
     with open(path, encoding="utf-8") as f:
         edited = f.read()
 
-    blocked = check_similarity(original, edited)
+    blocked = check_similarity(original, edited, lib.min_similarity)
     if blocked:
         io.say(blocked)
         return "none"

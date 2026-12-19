@@ -552,7 +552,7 @@ class Api:
         if original is None:
             return "Upload your handwritten code before submitting."
 
-        return check_similarity(original, response)
+        return check_similarity(original, response, self._lib.min_similarity)
 
     def upload_code_handwritten(self, qid):
         """Open a file dialog, OCR the picked image, and stash the
@@ -1293,6 +1293,61 @@ class Api:
                 home,
                 {"pool.require_full": str(bool(require_full_pools)).lower()},
             )
+            self._lib = load_library(
+                default_paths(home), only=default_only(), home=home
+            )
+        except (LibraryError, RCError, OSError) as e:
+            return {"ok": False, "error": str(e)}
+
+        return {"ok": True, "error": None}
+
+    def get_handwritten_similarity_settings(self):
+        """Return the current home-wide ``ocr.min_similarity``
+        (0-100 percent), straight from ``self._lib`` (already
+        resolved by ``load_library``, defaulting to 0 if unset) --
+        the same "read from ``self._lib``, not ``.pblearnrc``
+        directly" reasoning as :meth:`get_mastery_settings`, so this
+        is always correctly 0 (unconfigurable) for a locked clone.
+        """
+        self._ensure_ready()
+
+        return {"min_similarity": self._lib.min_similarity}
+
+    def save_handwritten_similarity_settings(self, min_similarity):
+        """Persist ``ocr.min_similarity`` into ``.pblearnrc`` and
+        reload the library immediately, so the change takes effect
+        without needing to relaunch. Returns ``{"ok", "error"}``.
+
+        Unlike ``mastery_override``, there is no ``None``/"unset"
+        case to thread through here -- 0 is already a perfectly
+        valid, meaningful value (it's the compiled-in default; see
+        ``ocr.DEFAULT_MIN_SIMILARITY``), not a sentinel, so the
+        frontend's own number input always sends a concrete 0-100
+        int and this always writes it literally.
+        """
+        refused = self._refuse_if_clone()
+        if refused:
+            return refused
+
+        if (
+            not isinstance(min_similarity, int)
+            or isinstance(min_similarity, bool)
+            or not 0 <= min_similarity <= 100
+        ):
+            # The frontend's own number input already rejects this,
+            # but this mirrors cli._similarity_action's "set"
+            # validation so a bad value can never reach .pblearnrc
+            # from here either -- the one spot that writes it is
+            # this method.
+            return {
+                "ok": False,
+                "error": "N must be a whole number from 0 to 100.",
+            }
+
+        home = self._store.home
+
+        try:
+            write_rc(home, {"ocr.min_similarity": str(min_similarity)})
             self._lib = load_library(
                 default_paths(home), only=default_only(), home=home
             )

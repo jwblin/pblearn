@@ -28,7 +28,7 @@ from pblearn.graph import (
 )
 from pblearn.gui.__main__ import _confirm_exit
 from pblearn.gui.bridge import _ABOUT_DIR, Api, LockedError
-from pblearn.gui.ocr import SIMILARITY_THRESHOLD, OcrError, ocr_image
+from pblearn.gui.ocr import DEFAULT_MIN_SIMILARITY, OcrError, ocr_image
 from pblearn.library import (
     Library,
     LibraryError,
@@ -2331,6 +2331,53 @@ class T(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertIn("Mastered", "\n".join(io.out))
+
+    def test_similarity_set_clear_and_show(self):
+        """similarity set/clear/bare-show round-trip through
+        .pblearnrc.
+        """
+        code, out = self._cli("similarity")
+        self.assertEqual(code, 0)
+        self.assertIn("No minimum similarity", out)
+        self.assertIn("0%", out)
+
+        code, out = self._cli("similarity", "set", "80")
+        self.assertEqual(code, 0)
+        self.assertIn("80", out)
+
+        code, out = self._cli("similarity")
+        self.assertIn("80", out)
+
+        code, out = self._cli("similarity", "clear")
+        self.assertEqual(code, 0)
+
+        code, out = self._cli("similarity")
+        self.assertIn("No minimum similarity", out)
+
+    def test_similarity_set_rejects_non_integer(self):
+        """A non-integer N is a clean error."""
+        code, out = self._cli("similarity", "set", "high")
+        self.assertEqual(code, 1)
+        self.assertIn("whole number", out)
+
+    def test_similarity_set_rejects_out_of_range(self):
+        """N outside 0-100 is a clean error, not silently clamped."""
+        code, out = self._cli("similarity", "set", "150")
+        self.assertEqual(code, 1)
+        self.assertIn("0 to 100", out)
+
+        code, out = self._cli("similarity", "set", "-5")
+        self.assertEqual(code, 1)
+        self.assertIn("0 to 100", out)
+
+    def test_similarity_override_affects_library(self):
+        """A configured ocr.min_similarity is reflected in a reloaded
+        library's own min_similarity attribute.
+        """
+        self._cli("similarity", "set", "80")
+
+        lib = load_library(default_paths(self.tmp.name), home=self.tmp.name)
+        self.assertEqual(lib.min_similarity, 80)
 
     def test_pool_set_recursive_with_no_prerequisites_found(self):
         """Recursively sweeping a goal with no prerequisite concepts
@@ -5389,8 +5436,11 @@ class T(unittest.TestCase):
         return lib
 
     def test_gui_bridge_code_handwritten_similarity_constant(self):
-        """The documented similarity threshold is 80%."""
-        self.assertEqual(SIMILARITY_THRESHOLD, 0.8)
+        """The compiled-in default minimum similarity is 0% -- the
+        gate exists but doesn't reject anything unless a teacher
+        configures ``ocr.min_similarity`` back up.
+        """
+        self.assertEqual(DEFAULT_MIN_SIMILARITY, 0)
 
     def test_gui_bridge_code_handwritten_blocks_without_upload(self):
         """submit() rejects a code_handwritten response before any
@@ -5407,10 +5457,14 @@ class T(unittest.TestCase):
 
     def test_gui_bridge_code_handwritten_blocks_dissimilar_edit(self):
         """An edit that drifts too far from the uploaded handwritten
-        text is rejected before grading, recording nothing.
+        text is rejected before grading, recording nothing, once a
+        teacher configures a non-zero ``min_similarity`` (0 is the
+        new default, which never rejects on its own -- see
+        ``test_gui_bridge_code_handwritten_similarity_constant``).
         """
         self.store.data["goals"] = ["ch1"]
         api = Api(self._code_handwritten_lib(), self.store)
+        api._lib.min_similarity = 80
         api.handwritten_originals["ch1"] = "x = 1"
 
         result = api.submit("ch1", "print(4)")  # unrelated to "x = 1"
@@ -5420,11 +5474,12 @@ class T(unittest.TestCase):
         self.assertEqual(self.store.attempts("ch1"), [])
 
     def test_gui_bridge_code_handwritten_allows_minor_ocr_fixes(self):
-        """Small edits (fixing an OCR misread) stay within the
-        similarity threshold and get graded normally.
+        """Small edits (fixing an OCR misread) stay within a
+        configured similarity threshold and get graded normally.
         """
         self.store.data["goals"] = ["ch1"]
         api = Api(self._code_handwritten_lib(), self.store)
+        api._lib.min_similarity = 80
         api.handwritten_originals["ch1"] = "pr1nt(4)"  # OCR: i -> 1
 
         result = api.submit("ch1", "print(4)")
@@ -5433,10 +5488,28 @@ class T(unittest.TestCase):
         self.assertEqual(len(self.store.attempts("ch1")), 1)
 
     def test_gui_bridge_code_handwritten_grades_when_similar_enough(self):
-        """An exact match is graded normally and recorded."""
+        """An exact match is graded normally and recorded, even
+        against a configured similarity threshold.
+        """
         self.store.data["goals"] = ["ch1"]
         api = Api(self._code_handwritten_lib(), self.store)
+        api._lib.min_similarity = 80
         api.handwritten_originals["ch1"] = "print(4)"
+
+        result = api.submit("ch1", "print(4)")
+
+        self.assertTrue(result["correct"])
+        self.assertEqual(len(self.store.attempts("ch1")), 1)
+
+    def test_gui_bridge_code_handwritten_default_allows_blank_rewrite(self):
+        """With the new default (min_similarity=0), a completely
+        rewritten answer -- the project owner's own motivating case,
+        since real OCR often reads neat handwriting poorly -- is
+        graded normally rather than rejected.
+        """
+        self.store.data["goals"] = ["ch1"]
+        api = Api(self._code_handwritten_lib(), self.store)
+        api.handwritten_originals["ch1"] = "garbled ocr nonsense #!@"
 
         result = api.submit("ch1", "print(4)")
 
@@ -5510,9 +5583,11 @@ class T(unittest.TestCase):
 
     def test_session_code_handwritten_blocks_dissimilar_edit(self):
         """A final edit unrelated to the handwritten photo is blocked
-        before grading, recording nothing.
+        before grading, recording nothing, once a teacher configures
+        a non-zero ``min_similarity`` (0 is the new default).
         """
         lib = self._code_handwritten_lib()
+        lib.min_similarity = 80
         src = self._handwritten_code_image("x = 1")
 
         result = attempt(
@@ -6568,6 +6643,41 @@ class T(unittest.TestCase):
         )
         self.assertNotIn("mastery.override", load_rc(self.tmp.name))
 
+    def test_gui_bridge_handwritten_similarity_settings_round_trip(self):
+        """get_handwritten_similarity_settings/
+        save_handwritten_similarity_settings round-trip through
+        .pblearnrc, reflected immediately in api._lib.
+        """
+        api = Api(self.lib, self.store)
+
+        self.assertEqual(
+            api.get_handwritten_similarity_settings(), {"min_similarity": 0}
+        )
+
+        result = api.save_handwritten_similarity_settings(80)
+
+        self.assertEqual(result, {"ok": True, "error": None})
+        self.assertEqual(
+            api.get_handwritten_similarity_settings(), {"min_similarity": 80}
+        )
+
+    def test_gui_bridge_save_handwritten_similarity_settings_rejects_bad_input(
+        self,
+    ):
+        """A non-integer, out-of-range, or boolean value is rejected,
+        with nothing written.
+        """
+        api = Api(self.lib, self.store)
+
+        for bad in (-1, 101, 2.5, True, "80"):
+            result = api.save_handwritten_similarity_settings(bad)
+            self.assertFalse(result["ok"])
+            self.assertIn("whole number", result["error"])
+
+        self.assertEqual(
+            api.get_handwritten_similarity_settings(), {"min_similarity": 0}
+        )
+
     def test_gui_bridge_code_handwritten_settings_round_trip(self):
         """get_code_handwritten_settings/save_code_handwritten_settings
         round-trip through .pblearnrc, reflected immediately in
@@ -7401,6 +7511,20 @@ class BridgeLockedCloneTests(unittest.TestCase):
         api.unlock("hunter2")
 
         self.assertFalse(api.save_mastery_settings(1, True)["ok"])
+
+    def test_save_handwritten_similarity_settings_refused_for_a_locked_clone(
+        self,
+    ):
+        """save_handwritten_similarity_settings is refused for a
+        locked clone, both before and after the password is entered.
+        """
+        api = Api(None, None, home=self.home)
+
+        self.assertFalse(api.save_handwritten_similarity_settings(80)["ok"])
+
+        api.unlock("hunter2")
+
+        self.assertFalse(api.save_handwritten_similarity_settings(80)["ok"])
 
     def test_save_code_handwritten_settings_refused_for_a_locked_clone(self):
         """save_code_handwritten_settings is refused for a locked

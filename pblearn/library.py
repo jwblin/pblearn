@@ -77,6 +77,7 @@ class Library:
         randomize_mc_choices=False,
         learn_more_on_wrong=False,
         learn_more_on_right=False,
+        min_similarity=0,
     ):
         """Create an empty library.
 
@@ -174,6 +175,18 @@ class Library:
         right attempt, independently -- unlike ``practice_mode``'s
         own ``solution``-block reveal, this pair applies regardless
         of ``practice_mode``.
+        ``min_similarity`` is a single, home-wide 0-100 percent --
+        how similar an edited ``code_handwritten`` submission must
+        stay to its own OCR'd handwritten original before
+        :func:`pblearn.gui.ocr.check_similarity` (via
+        :func:`pblearn.session.attempt`'s ``_code_handwritten`` branch
+        and :meth:`pblearn.gui.bridge.Api.submit`) will grade it at
+        all; a literal ``0`` here, not an import of
+        ``pblearn.gui.ocr.DEFAULT_MIN_SIMILARITY``, since nothing
+        under ``pblearn.gui`` may ever be imported from this core
+        module (see ``pblearn/gui/__init__.py``'s own docstring) --
+        the two defaults are kept in sync by convention, documented
+        in both places, not by a shared constant.
         """
         self.modules = {}  # name -> metadata dict (+ "questions": [ids])
         self.questions = {}  # id -> Question
@@ -193,6 +206,7 @@ class Library:
         self.randomize_mc_choices = randomize_mc_choices
         self.learn_more_on_wrong = learn_more_on_wrong
         self.learn_more_on_right = learn_more_on_right
+        self.min_similarity = min_similarity
 
     def code_handwritten_candidates(self, concept):
         """Sorted ids of ``concept``'s own ``type == "code"``
@@ -430,8 +444,9 @@ def load_library(paths, only=None, home=None, key=None):
     loaded that doesn't set its own ``mastery:``. ``mastery.override``,
     ``pool.require_full``, every ``code_handwritten.<concept>``,
     ``practice.mode``, ``mc.randomize_choices``,
-    ``learn_more.on_wrong``, ``learn_more.on_right`` and every
-    ``type_mix.<concept>`` (see :meth:`Library.__init__`,
+    ``learn_more.on_wrong``, ``learn_more.on_right``,
+    ``ocr.min_similarity`` and every ``type_mix.<concept>`` (see
+    :meth:`Library.__init__`,
     :func:`pblearn.rc.rc_code_handwritten`,
     :func:`pblearn.rc.rc_type_mix`) are read the same way, from the
     same ``home``. ``home`` may be a directory
@@ -441,7 +456,7 @@ def load_library(paths, only=None, home=None, key=None):
     frozen settings (captured by the teacher at mint time, decrypted
     from ``clone.json``) apply without ever reading a file from the
     bundle; passing ``home=None`` instead (as a locked clone with no
-    frozen settings to apply does) means none of these eight settings
+    frozen settings to apply does) means none of these nine settings
     apply at all, with no separate case needed to exclude a locked
     clone from any of them specifically.
 
@@ -460,6 +475,7 @@ def load_library(paths, only=None, home=None, key=None):
     randomize_mc_choices = False
     learn_more_on_wrong = False
     learn_more_on_right = False
+    min_similarity = 0  # ocr.DEFAULT_MIN_SIMILARITY, kept in sync by convention
     if home is not None:
         try:
             mastery_default = rc_int(home, "mastery.default", DEFAULT_MASTERY)
@@ -474,6 +490,7 @@ def load_library(paths, only=None, home=None, key=None):
             randomize_mc_choices = rc_bool(home, "mc.randomize_choices", False)
             learn_more_on_wrong = rc_bool(home, "learn_more.on_wrong", False)
             learn_more_on_right = rc_bool(home, "learn_more.on_right", False)
+            min_similarity = rc_int(home, "ocr.min_similarity", 0)
         except RCError as e:
             raise LibraryError(str(e))
 
@@ -490,6 +507,7 @@ def load_library(paths, only=None, home=None, key=None):
         randomize_mc_choices=randomize_mc_choices,
         learn_more_on_wrong=learn_more_on_wrong,
         learn_more_on_right=learn_more_on_right,
+        min_similarity=min_similarity,
     )
     for p in paths:
         lib.add_path(p)

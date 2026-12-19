@@ -134,6 +134,7 @@
       mcRandomizeSettingsDirty ||
       learnMoreSettingsDirty ||
       codeSettingsDirty ||
+      minSimilaritySettingsDirty ||
       typeMixSettingsDirty
     );
   }
@@ -209,6 +210,19 @@
        Settings modal's staged per-concept code_handwritten edits. */
     if (value !== codeSettingsDirty) {
       codeSettingsDirty = value;
+      syncDirtyState();
+    }
+  }
+
+  function setMinSimilaritySettingsDirty(value) {
+    /* Same change-only guard as setCodeSettingsDirty, for the
+       Settings modal's staged minimum-handwritten-similarity field --
+       a separate flag from codeSettingsDirty even though both live
+       in the same "Code questions" section, since they save via
+       different Api methods (save_handwritten_similarity_settings
+       vs. save_code_handwritten_settings). */
+    if (value !== minSimilaritySettingsDirty) {
+      minSimilaritySettingsDirty = value;
       syncDirtyState();
     }
   }
@@ -1653,6 +1667,10 @@
     "codeHandwrittenCancelRowBtn"
   );
   var codeSettingsError = document.getElementById("codeSettingsError");
+  var minSimilarityInput = document.getElementById("minSimilarityInput");
+  var minSimilaritySettingsError = document.getElementById(
+    "minSimilaritySettingsError"
+  );
   var typeMixList = document.getElementById("typeMixList");
   var typeMixConceptSelect = document.getElementById("typeMixConceptSelect");
   var typeMixAddBtn = document.getElementById("typeMixAddBtn");
@@ -1675,6 +1693,7 @@
   var mcRandomizeSettingsDirty = false; // same, for the mc-randomize checkbox
   var learnMoreSettingsDirty = false; // same, for the learn-more checkboxes
   var codeSettingsDirty = false; // same, for the code-questions section
+  var minSimilaritySettingsDirty = false; // same, for the min-similarity field
   var typeMixSettingsDirty = false; // same, for the type-mix section
   var stagedCodeHandwritten = {}; // {concept: count}, count a
   // non-negative int or the literal "all", edited locally
@@ -1777,6 +1796,7 @@
     practiceModeSettingsError.hidden = true;
     masterySettingsError.hidden = true;
     codeSettingsError.hidden = true;
+    minSimilaritySettingsError.hidden = true;
     typeMixSettingsError.hidden = true;
     pendingHomePath = null;
     settingsHomePath.value = "";
@@ -1784,6 +1804,7 @@
     setMasterySettingsDirty(false);
     setMcRandomizeSettingsDirty(false);
     setCodeSettingsDirty(false);
+    setMinSimilaritySettingsDirty(false);
     setTypeMixSettingsDirty(false);
     closeCodeHandwrittenEditor();
     closeTypeMixEditor();
@@ -1826,6 +1847,10 @@
       codeHandwrittenEligibleCounts = s;
       populateCodeHandwrittenConceptSelect();
       renderCodeHandwrittenList(); // re-render with eligible counts now in
+    });
+
+    callApi("get_handwritten_similarity_settings").then(function (s) {
+      minSimilarityInput.value = s.min_similarity;
     });
 
     callApi("get_code_handwritten_shortfalls").then(function (s) {
@@ -2751,6 +2776,10 @@
     setMasterySettingsDirty(true);
   });
 
+  minSimilarityInput.addEventListener("input", function () {
+    setMinSimilaritySettingsDirty(true);
+  });
+
   mcRandomizeCheckbox.addEventListener("change", function () {
     setMcRandomizeSettingsDirty(true);
   });
@@ -3114,6 +3143,43 @@
     });
   }
 
+  function applyMinSimilaritySettings() {
+    /* Fourth step of "Apply settings and exit" below, between
+       applyCodeSettings() and applyTypeMixSettings(); same
+       true/false contract as applyMasterySettings() above. Always a
+       whole number 0-100 (the browser's own min/max/step on the
+       input already constrain it, but mirrored here the same way
+       applyMasterySettings() mirrors cli._mastery_action's own
+       validation, since nothing stops a value outside that range
+       reaching this code some other way). */
+    if (!minSimilaritySettingsDirty) {
+      return Promise.resolve(true);
+    }
+
+    var raw = minSimilarityInput.value.trim();
+    if (!/^\d+$/.test(raw) || parseInt(raw, 10) > 100) {
+      minSimilaritySettingsError.textContent =
+        "N must be a whole number from 0 to 100.";
+      minSimilaritySettingsError.hidden = false;
+      return Promise.resolve(false);
+    }
+
+    return callApi(
+      "save_handwritten_similarity_settings",
+      parseInt(raw, 10)
+    ).then(function (result) {
+      if (result.ok) {
+        minSimilaritySettingsError.hidden = true;
+        setMinSimilaritySettingsDirty(false);
+        return true;
+      }
+
+      minSimilaritySettingsError.textContent = result.error;
+      minSimilaritySettingsError.hidden = false;
+      return false;
+    });
+  }
+
   function unconfiguredConcepts() {
     /* Every concept get_concept_type_counts() reported that doesn't
        already have a staged type_mix entry -- what "Apply to all
@@ -3446,12 +3512,20 @@
                   return;
                 }
 
-                applyTypeMixSettings().then(function (typeMixOk) {
-                  if (!typeMixOk) {
+                applyMinSimilaritySettings().then(function (
+                  minSimilarityOk
+                ) {
+                  if (!minSimilarityOk) {
                     return;
                   }
 
-                  applyHomeSwitch();
+                  applyTypeMixSettings().then(function (typeMixOk) {
+                    if (!typeMixOk) {
+                      return;
+                    }
+
+                    applyHomeSwitch();
+                  });
                 });
               });
             });

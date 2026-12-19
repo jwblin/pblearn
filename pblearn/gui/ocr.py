@@ -15,9 +15,20 @@ from ..grading import bundled_bin
 
 SUPPORTED_EXTENSIONS = (".jpg", ".jpeg", ".png")
 
-# How similar an edited code_handwritten submission must stay to the
-# original OCR'd handwritten text before it's graded at all.
-SIMILARITY_THRESHOLD = 0.8
+# How similar (as a 0-100 percent) an edited code_handwritten
+# submission must stay to the original OCR'd handwritten text before
+# it's graded at all -- the compiled-in default when
+# ``.pblearnrc``'s ``ocr.min_similarity`` isn't set (see
+# :func:`pblearn.rc.rc_int`, :func:`pblearn.library.load_library`).
+# 0, not some stricter default: the real OCR available (Tesseract)
+# does a poor job on handwriting even when it's neat, confirmed
+# directly, so requiring a minimum similarity to what it reads
+# effectively requires the student's final code to resemble a bad
+# transcription of their own work -- the project owner's own direct
+# call was to stop enforcing this by default (while leaving the
+# mechanism itself in place, home-wide-configurable, in case a better
+# OCR backend later makes it worth turning back on).
+DEFAULT_MIN_SIMILARITY = 0
 
 
 class OcrError(Exception):
@@ -85,13 +96,21 @@ def _normalize_for_similarity(text):
     return " ".join(text.split())
 
 
-def check_similarity(original, response):
+def check_similarity(original, response, min_similarity=DEFAULT_MIN_SIMILARITY):
     """Return a rejection message if ``response`` has drifted too far
     from the handwritten ``original``; None if it's close enough to
     grade normally.
 
-    Guards against handwriting a token amount and writing the real
-    solution afterward, in the editor (GUI) or work file (CLI).
+    ``min_similarity`` is a 0-100 percent (see
+    :data:`DEFAULT_MIN_SIMILARITY`) -- callers pass the effective,
+    already-resolved home-wide value (``lib.min_similarity``), not a
+    module-level constant, so this stays a pure function of its
+    arguments. Guards against handwriting a token amount and writing
+    the real solution afterward, in the editor (GUI) or work file
+    (CLI) -- moot entirely at the default of 0, which accepts
+    anything; a teacher raises it back up via ``.pblearnrc``'s
+    ``ocr.min_similarity`` (or the GUI's own Settings) to restore
+    that guard.
     """
     ratio = difflib.SequenceMatcher(
         None,
@@ -99,12 +118,12 @@ def check_similarity(original, response):
         _normalize_for_similarity(response),
     ).ratio()
 
-    if ratio < SIMILARITY_THRESHOLD:
+    if ratio * 100 < min_similarity:
         return (
             "Your edited code is only %d%% similar to your "
             "handwritten upload (need at least %d%%). Make sure "
             "your final code stays close to what you handwrote, "
-            "or re-upload." % (ratio * 100, SIMILARITY_THRESHOLD * 100)
+            "or re-upload." % (ratio * 100, min_similarity)
         )
 
     return None
