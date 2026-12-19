@@ -563,9 +563,9 @@ class Api:
         frontend as a rejected call) if the file isn't a JPEG/PNG, or
         can't otherwise be OCR'd -- see ``ocr.py``. Also raises it if
         OCR technically succeeds but reads nothing at all (an
-        all-whitespace/empty result): ``pytesseract.image_to_string``
-        doesn't raise for a photo it can't make out, e.g. too blurry
-        or at too odd an angle, it just returns empty text -- without
+        all-whitespace/empty result): PaddleOCR doesn't raise for a
+        photo it can't make out, e.g. too blurry or at too odd an
+        angle, it just returns an empty result -- without
         this check, the editor would silently go blank with no
         indication anything went wrong (confirmed directly: a real
         upload reproduced exactly this -- no error banner, no code,

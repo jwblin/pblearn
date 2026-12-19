@@ -4,30 +4,52 @@ submissions.
 Isolated from bridge.py (the GUI) and session.py (the CLI) so this
 logic stays testable -- and shared between both front ends, so "close
 enough" means the same thing everywhere -- without either needing
-Tesseract (or even ``pytesseract``/``Pillow``) installed just to run
-those tests.
+``paddleocr``/``paddlepaddle`` installed just to run those tests.
 """
 
 import difflib
 import os
 
-from ..grading import bundled_bin
-
 SUPPORTED_EXTENSIONS = (".jpg", ".jpeg", ".png")
+
+# Pinned, not left to pick whatever's newest: confirmed directly that
+# the default (PP-OCRv6) models fail outright against the only
+# paddlepaddle CPU build currently installable anywhere (PyPI or
+# PaddlePaddle's own package index both top out at 3.0.0) --
+# `ValueError: (InvalidArgument) Type of attribute: strides is not
+# right`, a real inference-engine/model-format version mismatch, not
+# a transient fluke. PP-OCRv4's mobile models are the newest
+# generation confirmed to actually run. Re-check this pin whenever
+# paddlepaddle gets a newer public release -- don't carry it forward
+# from memory (see wiki/decisions/ocr-package-investigation.md).
+_OCR_VERSION = "PP-OCRv4"
+
+# Lazily constructed, cached module-level singleton -- building a
+# PaddleOCR instance loads its detection/recognition models from
+# disk, confirmed directly to take several seconds even for the
+# lightweight mobile models used here; rebuilding it on every
+# ocr_image() call (e.g. a student uploading several photos across a
+# practice session) would make each one pay that cost again for no
+# reason, since the loaded models themselves hold no per-call state.
+_ocr_engine = None
 
 # How similar (as a 0-100 percent) an edited code_handwritten
 # submission must stay to the original OCR'd handwritten text before
 # it's graded at all -- the compiled-in default when
 # ``.pblearnrc``'s ``ocr.min_similarity`` isn't set (see
 # :func:`pblearn.rc.rc_int`, :func:`pblearn.library.load_library`).
-# 0, not some stricter default: the real OCR available (Tesseract)
-# does a poor job on handwriting even when it's neat, confirmed
-# directly, so requiring a minimum similarity to what it reads
-# effectively requires the student's final code to resemble a bad
-# transcription of their own work -- the project owner's own direct
-# call was to stop enforcing this by default (while leaving the
-# mechanism itself in place, home-wide-configurable, in case a better
-# OCR backend later makes it worth turning back on).
+# 0, not some stricter default: set this way originally because
+# Tesseract (the OCR available at the time) did a poor job on
+# handwriting even when it's neat, confirmed directly, so requiring
+# a minimum similarity to what it read effectively required the
+# student's final code to resemble a bad transcription of their own
+# work. PaddleOCR (the engine now in use, see
+# wiki/decisions/ocr-package-investigation.md) does noticeably
+# better in direct testing, but the default is kept at 0 rather than
+# re-raised speculatively -- it can still make real character-level
+# mistakes (confirmed directly: a photographed `0` read as the
+# letter `O`), and this mechanism stays fully home-wide-configurable
+# for a teacher who wants to turn it back on.
 DEFAULT_MIN_SIMILARITY = 0
 
 
@@ -40,52 +62,85 @@ class OcrError(Exception):
     pass
 
 
+def _get_ocr_engine():
+    """Return the cached :class:`paddleocr.PaddleOCR` instance,
+    constructing it on first use.
+
+    Raises ``ImportError`` (translated to ``OcrError`` by
+    :func:`ocr_image`, the only caller) if ``paddleocr``/
+    ``paddlepaddle`` aren't installed. No external binary is needed
+    (unlike the Tesseract this replaced) -- everything PaddleOCR
+    needs is pure Python plus downloaded model weights, so there's no
+    equivalent of the old ``bundled_bin("tesseract", ...)``/``PATH``
+    story at all.
+
+    The three ``use_*`` preprocessing flags are explicitly disabled,
+    not left at their own defaults -- confirmed directly that this
+    combination downloads only the two small mobile models actually
+    needed (detection + recognition) and reads test images
+    correctly; enabling document-orientation/unwarping detection
+    could plausibly help with photos taken at an angle (untested
+    here, a reasonable future improvement, not something to guess at
+    silently).
+    """
+    global _ocr_engine
+
+    if _ocr_engine is None:
+        from paddleocr import PaddleOCR
+
+        _ocr_engine = PaddleOCR(
+            lang="en",
+            ocr_version=_OCR_VERSION,
+            use_doc_orientation_classify=False,
+            use_doc_unwarping=False,
+            use_textline_orientation=False,
+        )
+
+    return _ocr_engine
+
+
 def ocr_image(path):
-    """Extract text from a handwritten code photo via Tesseract OCR.
+    """Extract text from a handwritten code photo via PaddleOCR.
 
     Raises OcrError (surfaced to the frontend as a rejected API call)
     if ``path`` isn't a ``.jpg``/``.jpeg``/``.png``, if
-    ``pytesseract``/``Pillow`` aren't installed, if the Tesseract
-    binary itself isn't available, or if the file can't actually be
-    opened as an image.
+    ``paddleocr``/``paddlepaddle`` aren't installed, or if the file
+    can't actually be opened as an image. Returns an empty string
+    (never raises) if OCR runs successfully but finds no text at all
+    -- the same "doesn't raise, just returns nothing" behavior the
+    previous Tesseract-based implementation had, which is why callers
+    (``session._code_handwritten()``, ``Api.upload_code_handwritten``)
+    already check ``.strip()`` themselves rather than catching an
+    exception for this case.
     """
     ext = os.path.splitext(path)[1].lower()
     if ext not in SUPPORTED_EXTENSIONS:
         raise OcrError("That file has to be a JPEG or PNG image, not %r." % ext)
 
     try:
-        import pytesseract
-        from PIL import Image, UnidentifiedImageError
+        engine = _get_ocr_engine()
     except ImportError as e:
         raise OcrError(
-            "OCR requires the 'pytesseract' and 'Pillow' packages "
-            "(pip install pytesseract pillow). %s" % e
+            "OCR requires the 'paddleocr' and 'paddlepaddle' packages "
+            "(pip install paddlepaddle paddleocr). %s" % e
         )
 
-    # A packaged build bundles its own Tesseract binary (see
-    # packaging/pblearn.spec) rather than requiring one on PATH --
-    # bundled_bin() returns the bare name unchanged outside a frozen
-    # build, so an unpackaged run keeps relying on PATH exactly as
-    # before this existed.
-    pytesseract.pytesseract.tesseract_cmd = bundled_bin(
-        "tesseract", "tesseract"
-    )
-
     try:
-        image = Image.open(path)
-    except (UnidentifiedImageError, OSError):
+        result = engine.predict(path)
+    except Exception as e:
+        # paddleocr/paddlex raise a bare Exception for an unreadable
+        # image ("Image read Error: <path>"), confirmed directly --
+        # no more specific class is exposed to catch instead, so this
+        # is deliberately broad, scoped to just this one call.
         raise OcrError(
             "That file has to be a JPEG or PNG image that can "
-            "actually be opened as an image."
+            "actually be opened as an image. %s" % e
         )
 
-    try:
-        return pytesseract.image_to_string(image)
-    except pytesseract.TesseractNotFoundError as e:
-        raise OcrError(
-            "OCR requires the Tesseract binary to be installed "
-            "(e.g. apt install tesseract-ocr). %s" % e
-        )
+    if not result:
+        return ""
+
+    return "\n".join(result[0].get("rec_texts", []))
 
 
 def _normalize_for_similarity(text):

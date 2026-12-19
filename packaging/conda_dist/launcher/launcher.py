@@ -6,9 +6,11 @@ Deliberately uses ``conda run -n <env_name> --no-capture-output``
 rather than invoking ``env_python()`` by path directly -- confirmed
 directly, twice (once on real Windows 11 hardware, once again on this
 project's own dev machine), that only a real conda activation (which
-``conda run`` performs) puts ``java``/``tesseract`` on ``PATH`` and
-sets ``JAVA_HOME``; a bare by-path ``python.exe`` call leaves them
-unfindable.
+``conda run`` performs) puts ``java`` on ``PATH`` and sets
+``JAVA_HOME``; a bare by-path ``python.exe`` call leaves it
+unfindable. (OCR's own ``paddleocr``/``paddlepaddle`` need no
+external binary or ``PATH`` entry at all, unlike the Tesseract this
+replaced -- this activation requirement is purely about Java now.)
 
 The GUI process's own stdout/stderr are captured and written to
 :func:`common.launcher_log_path` every run, and a nonzero exit shows

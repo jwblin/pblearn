@@ -280,6 +280,25 @@ def pip_install_webview_stack(root, env_name, on_line):
     )
 
 
+def pip_install_ocr_stack(root, env_name, on_line):
+    """``pip install`` ``paddlepaddle``/``paddleocr`` (the
+    ``code_handwritten`` OCR engine -- see
+    wiki/decisions/ocr-package-investigation.md), the same
+    deliberately-separate-from-conda step as
+    :func:`pip_install_webview_stack`, for the same reason: confirmed
+    directly that neither package is on conda-forge at all (checked
+    conda-forge's own package index directly, not inferred from a
+    failed solve), so pip is the only option, and it must run after
+    the conda environment is fully solved and created, same as the
+    webview stack.
+    """
+    _run_streaming(
+        [env_python(root, env_name), "-m", "pip", "install"]
+        + ["paddlepaddle", "paddleocr"],
+        on_line,
+    )
+
+
 def pip_install_pblearn(root, env_name, pblearn_source_path, on_line):
     """``pip install``s pblearn's own source tree into the newly
     created environment.
@@ -611,8 +630,8 @@ def run_install(
 ):
     """Run the full install sequence end to end: resolve (or reuse) a
     conda installation and environment name, create/update the
-    environment, pip-install pblearn itself plus the webview stack,
-    verify the result actually imports, and leave a permanent
+    environment, pip-install pblearn itself plus the webview and OCR
+    stacks, verify the result actually imports, and leave a permanent
     shortcut behind.
 
     ``on_progress(0..1)`` is driven only during the Miniforge
@@ -646,6 +665,7 @@ def run_install(
 
     on_line("Finishing up...")
     pip_install_webview_stack(root, env_name, on_line)
+    pip_install_ocr_stack(root, env_name, on_line)
 
     on_line("Verifying the install...")
     verify_pblearn_importable(root, env_name)

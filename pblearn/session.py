@@ -408,7 +408,7 @@ def _code_handwritten(q, lib, store, io):
     just with a path prompt and ``$EDITOR`` in place of a native file
     dialog and in-window editor. Imports from ``pblearn.gui`` lazily,
     here only, so the core package stays importable (and every other
-    question type stays usable) without ``pytesseract``/Tesseract
+    question type stays usable) without ``paddleocr``/``paddlepaddle``
     installed; only attempting a code_handwritten question needs them.
     """
     from .gui.ocr import OcrError, check_similarity, ocr_image

@@ -20,12 +20,12 @@
 # packages unintentionally when priority wasn't enforced at all,
 # confirmed directly by inspecting the actual solve plan.
 #
-# pywebview and (Windows-only) pythonnet are deliberately NOT listed
-# here. They're pip-installed as a separate step by install.py,
-# strictly AFTER this environment solves and installs -- never
-# interleaved with conda's own solve (conda's solver has no
-# visibility into what pip changes inside the same env, and vice
-# versa). Reasons:
+# pywebview, (Windows-only) pythonnet, and (see below) the
+# paddleocr/paddlepaddle OCR stack are deliberately NOT listed here.
+# They're pip-installed as a separate step by install.py, strictly
+# AFTER this environment solves and installs -- never interleaved
+# with conda's own solve (conda's solver has no visibility into what
+# pip changes inside the same env, and vice versa). Reasons:
 #   - pythonnet is needed only when sys.platform == "win32", which
 #     this file's syntax can't express per-platform.
 #   - conda-forge's own win-64 pythonnet package is stale (tops out
@@ -36,6 +36,9 @@
 #   - pywebview IS on conda-forge (noarch) but hit solver conflicts
 #     in one real macOS test; pip for pywebview everywhere keeps one
 #     consistent, validated strategy instead of a per-OS branch.
+#   - paddleocr/paddlepaddle aren't on conda-forge at all, confirmed
+#     directly (checked conda-forge's own package index, not just
+#     guessed from a failed solve) -- pip is the only option.
 channels:
   - conda-forge
 
@@ -46,12 +49,10 @@ dependencies:
   - pandas
   - scikit-learn
   - sympy=1.14
-  - pytesseract
   - pillow
   - cryptography
   - qrcode
   - openpyxl
-  - tesseract
   - openjdk
   # antlr-python-runtime's required version is coupled EXACTLY to
   # sympy's own parse_latex() check (an exact startswith() match on

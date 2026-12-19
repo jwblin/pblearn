@@ -6,7 +6,7 @@ A leaf module -- imports nothing else in ``pblearn``, mirroring
 without creating an import cycle. ``cryptography`` is only imported
 lazily, inside the few functions that actually need it, the same
 precedent ``session.py``'s ``_code_handwritten`` already sets for
-``pblearn.gui.ocr``/pytesseract: a plain ``import pblearn.clone``
+``pblearn.gui.ocr``/paddleocr: a plain ``import pblearn.clone``
 never requires the dependency, only actually deriving a key,
 encrypting/decrypting, or signing/verifying does.
 """
