@@ -6529,6 +6529,54 @@ class T(unittest.TestCase):
         self.assertTrue(about["license"].startswith("BSD 3-Clause License"))
         self.assertIn("Copyright (c)", about["license"])
 
+    def test_gui_bridge_open_docs_opens_browser_when_reachable(self):
+        """open_docs() checks the real docs URL's reachability first,
+        then opens it in the default browser and reports ok -- both
+        calls targeting the same URL, so a fast-but-wrong DNS/
+        connection answer for some other host could never produce a
+        false "reachable."
+        """
+        from unittest import mock
+
+        from pblearn.gui import bridge
+
+        api = Api(self.lib, self.store)
+
+        with mock.patch(
+            "pblearn.gui.bridge.urllib.request.urlopen"
+        ) as urlopen, mock.patch(
+            "pblearn.gui.bridge.webbrowser.open"
+        ) as browser_open:
+            result = api.open_docs()
+
+        self.assertEqual(result, {"ok": True})
+        urlopen.assert_called_once_with(bridge._DOCS_URL, timeout=3)
+        browser_open.assert_called_once_with(bridge._DOCS_URL)
+
+    def test_gui_bridge_open_docs_reports_unreachable_without_opening_browser(
+        self,
+    ):
+        """If the reachability check fails for any reason (no
+        connection, DNS failure, timeout), the browser is never
+        opened at all -- so a user without internet access never
+        sees their own browser pop up to a generic "can't reach this
+        page" error, just pblearn's own clear message (see the
+        frontend's own helpModalMessage handling in app.js).
+        """
+        from unittest import mock
+        from urllib.error import URLError
+
+        api = Api(self.lib, self.store)
+
+        with mock.patch(
+            "pblearn.gui.bridge.urllib.request.urlopen",
+            side_effect=URLError("no route to host"),
+        ), mock.patch("pblearn.gui.bridge.webbrowser.open") as browser_open:
+            result = api.open_docs()
+
+        self.assertEqual(result, {"ok": False})
+        browser_open.assert_not_called()
+
     def test_about_files_match_canonical_sources(self):
         """pblearn/about/'s own copies of credits.rst and LICENSE --
         kept so get_about() reads something that's actually present
