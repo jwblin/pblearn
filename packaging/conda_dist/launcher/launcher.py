@@ -60,6 +60,41 @@ def _no_window_kwargs():
     }
 
 
+def _subprocess_env(root):
+    """``os.environ``, with ``<root>/bin`` prepended to ``PATH`` on
+    POSIX (a no-op on Windows, which has no equivalent mechanism) --
+    needed for the exact same reason :func:`install.create_environment`
+    needs it (see that function's own ``_conda_env_vars`` docstring):
+    ``conda_exe(root)`` is itself a ``#!/usr/bin/env python`` script
+    on POSIX, confirmed directly -- so *every* invocation of it,
+    launch time included, needs a ``python`` resolvable via ``PATH``,
+    which nothing in this process's own inherited environment
+    otherwise guarantees.
+
+    Confirmed directly to matter in two different ways, not just
+    one: with no ``python`` anywhere on ``PATH`` at all (a genuinely
+    fresh machine), the launch fails outright
+    ("/usr/bin/env: 'python': No such file or directory"). More
+    subtly, if *some other* ``python`` happens to be resolvable via
+    ``PATH`` (e.g. an unrelated, already-installed Anaconda) that
+    isn't this installation's own, ``conda_exe(root)`` still runs --
+    but conda's own CLI derives its install root from whichever
+    Python actually executed it, so it silently resolves environments
+    under *that other* installation instead of ``root``, producing a
+    confusing ``EnvironmentLocationNotFound`` naming the wrong path
+    entirely, not an obviously-PATH-related error.
+    """
+    if sys.platform == "win32":
+        return None
+
+    env = dict(os.environ)
+    env["PATH"] = os.pathsep.join(
+        [os.path.join(root, "bin"), env.get("PATH", "")]
+    )
+
+    return env
+
+
 def _run_command(root, env_name):
     """The ``conda run`` invocation launching the real GUI.
 
@@ -108,6 +143,7 @@ def main():
         _run_command(root, env_name),
         capture_output=True,
         text=True,
+        env=_subprocess_env(root),
         **_no_window_kwargs(),
     )
 

@@ -169,7 +169,7 @@ def _run_streaming(cmd, on_line, env=None):
         raise subprocess.CalledProcessError(code, cmd)
 
 
-def _conda_env_vars():
+def _conda_env_vars(root):
     """``os.environ``, with ``CONDA_CHANNEL_PRIORITY`` forced to
     ``"strict"`` for this one subprocess call -- confirmed directly
     as the correct mechanism: ``environment.yml`` has no
@@ -177,8 +177,33 @@ def _conda_env_vars():
     rejects it outright, "EnvironmentSectionNotValid"), and this
     avoids permanently rewriting a reused, pre-existing conda
     installation's own ``.condarc``.
+
+    Also prepends ``<root>/bin`` to ``PATH`` on POSIX (a no-op on
+    Windows, where this specific mechanism doesn't exist at all) --
+    confirmed directly as a real, reproducible failure without it: a
+    freshly installed, never-``conda activate``-d base environment's
+    own tooling can rely on a bare ``python`` resolving via
+    ``/usr/bin/env`` (at least one conda-forge package's own internal
+    step does exactly this), which nothing here otherwise guarantees
+    -- a genuinely fresh machine with no pre-existing
+    ``python``-aliased interpreter (confirmed directly: a real,
+    default Ubuntu 22.04 install ships only ``python3``, no bare
+    ``python`` at all) has no other way to satisfy it. Invoking
+    ``conda`` by its own absolute path -- this project's own
+    convention, since nothing here ever assumes a real shell
+    activation happened -- does not itself add the base
+    environment's own ``bin/`` to ``PATH`` the way activation would;
+    this reproduces just that one effect, narrowly, without a full
+    activation.
     """
-    return dict(os.environ, CONDA_CHANNEL_PRIORITY="strict")
+    env = dict(os.environ, CONDA_CHANNEL_PRIORITY="strict")
+
+    if sys.platform != "win32":
+        env["PATH"] = os.pathsep.join(
+            [os.path.join(root, "bin"), env.get("PATH", "")]
+        )
+
+    return env
 
 
 def create_environment(root, env_name, environment_yml_path, on_line):
@@ -196,7 +221,7 @@ def create_environment(root, env_name, environment_yml_path, on_line):
     back to removing it and creating fresh.
     """
     exe = conda_exe(root)
-    conda_env_vars = _conda_env_vars()
+    conda_env_vars = _conda_env_vars(root)
 
     if not env_exists(root, env_name):
         on_line("Creating the pblearn environment...")
