@@ -322,9 +322,11 @@ otherwise), **Verify**, **About**, **Help**, **Settings**,
 **Exit**. Mint, Open Clone, Certificate and Verify are described in
 their own sections below (and "Generating a certificate" in
 :doc:`locked-clones` for Certificate); About shows pblearn's
-version, credits and license; Help currently just says "Help is
-under development" — a placeholder reserving its position for a
-real one later.
+version, credits and license; Help opens this publicly hosted
+documentation site (``https://jwblin.github.io/pblearn/``) in your
+default browser — needs internet access, since nothing is bundled
+or built locally for this; if it can't be reached, a dialog says so
+instead of opening a browser window to a generic connection error.
 
 .. _gui-minting-clones:
 

@@ -245,8 +245,9 @@ underlying write; there is no separate synchronization step to forget.
 External integrations
 ----------------------
 
-pblearn makes no network calls and has no accounts, servers or APIs. Its
-only integrations are with the local machine:
+pblearn makes no network calls and has no accounts, servers or APIs, with
+one narrow, deliberate exception: the GUI's "Help" rail button. Every
+other integration is with the local machine only:
 
 * **The filesystem**, for question modules, ``progress.json``, code answers
   under ``work/``, and handwritten submissions copied into ``submissions/``
@@ -263,6 +264,15 @@ only integrations are with the local machine:
   editing code answers.
 * **Environment variables** as the only configuration mechanism:
   ``PBLEARN_HOME``, ``PBLEARN_MODULE_PATH`` and ``EDITOR``.
+* **The internet**, only for the GUI's "Help" rail button
+  (:meth:`~pblearn.gui.bridge.Api.open_docs`): a real request against
+  the publicly hosted docs URL, to confirm it's actually reachable,
+  then ``webbrowser.open()`` (stdlib, no new dependency) to open it
+  in the default browser -- or, if that request fails, a dialog
+  saying internet access is needed, instead of a browser window
+  popping up to its own generic connection error. No other part of
+  pblearn ever does this, and this one call is never made except in
+  direct response to that one click.
 
 Development-only tooling sits outside the shipped package: `black` for
 formatting and `Sphinx` for this documentation (``docs/conf.py``). Neither
