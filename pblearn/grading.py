@@ -1,5 +1,6 @@
 """Auto-graders. Each returns (correct: bool, feedback: str)."""
 
+import ast
 import os
 import re
 import shutil
@@ -132,6 +133,164 @@ def _resolve_python_command(rc_source):
         return [discovered], extra_path
 
     return [sys.executable, "--pblearn-internal-run"], extra_path
+
+
+def _top_level_imports(source):
+    """The set of top-level module names ``source`` references
+    anywhere in it (``import foo.bar`` -> ``"foo"``, ``from foo.bar
+    import baz`` -> ``"foo"``) -- walks the *whole* tree via
+    :func:`ast.walk`, not just the module's own top level, since an
+    import can sit inside a function or class body too.
+
+    A relative import (``from . import x``, ``node.level > 0``) is
+    skipped: it names something relative to wherever this source
+    ends up running from, never an installable third-party package,
+    so there's nothing meaningful to check it against.
+
+    Returns an empty set, rather than raising, if ``source`` doesn't
+    even parse -- this exists to catch a missing *dependency*, not to
+    validate authored syntax (a concern this isn't built to report
+    on, and one real run's own normal grading will surface anyway).
+    """
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return set()
+
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                names.add(alias.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0 and node.module:
+                names.add(node.module.split(".")[0])
+
+    return names
+
+
+_IMPORT_CHECK_SCRIPT = """\
+import importlib.util
+import sys
+
+for name in sys.argv[1:]:
+    try:
+        spec = importlib.util.find_spec(name)
+    except (ImportError, ValueError):
+        spec = None
+    if spec is None:
+        print(name)
+"""
+
+
+def _find_missing_modules(names, rc_source):
+    """Given top-level module names (see :func:`_top_level_imports`),
+    return the subset that aren't importable in the interpreter that
+    would actually grade a Python question -- resolved the same way
+    :func:`_run_python` resolves it (:func:`_resolve_python_command`,
+    honoring ``.pblearnrc``'s own ``grading.python.interpreter``
+    override if set), since that can differ from the interpreter
+    running pblearn itself.
+
+    A quick ``importlib.util.find_spec()`` lookup, run in a small
+    subprocess against ``names``, not a real ``import`` of each --
+    ``find_spec()`` only resolves whether a module *could* be
+    imported, without running its own top-level code, so a heavy or
+    side-effecting third-party package (one that opens a window,
+    talks to hardware, etc. at import time) is never actually
+    triggered just to check this. A failed subprocess (an
+    unexpected crash, not a normal result) is treated as "nothing
+    missing" rather than raising -- this check must never be the
+    reason grading itself breaks.
+    """
+    if not names:
+        return []
+
+    argv_prefix, _ = _resolve_python_command(rc_source)
+
+    with tempfile.TemporaryDirectory() as d:
+        script = os.path.join(d, "_import_check.py")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(_IMPORT_CHECK_SCRIPT)
+
+        try:
+            r = subprocess.run(
+                argv_prefix + [script] + sorted(names),
+                capture_output=True,
+                text=True,
+                timeout=TIMEOUT,
+            )
+        except subprocess.TimeoutExpired:
+            return []
+
+    if r.returncode != 0:
+        return []
+
+    return [line for line in r.stdout.splitlines() if line.strip()]
+
+
+def _missing_solution_module_message(missing):
+    """The :class:`GradingUnavailableError` message for a reference
+    solution that imports a module this environment doesn't have --
+    see :func:`_find_missing_modules`, called by :func:`grade_code`
+    before the student's own code ever runs, for any ``language:
+    python`` question with a ``solution`` block.
+
+    Points at the GUI's About window / ``pblearn env`` for the
+    environment's own name and location, rather than repeating them
+    inline here -- this message only ever needs to say *that* a
+    module is missing, not duplicate information already shown
+    elsewhere in exactly one place.
+    """
+    plural = len(missing) > 1
+    names = ", ".join("'%s'" % n for n in sorted(missing))
+
+    return (
+        "This question's reference solution requires the Python "
+        "module%s %s, which %s not installed in this pblearn conda "
+        "environment. Use `conda install` or `pip install` inside "
+        "that environment to add %s. The environment's name and "
+        "location are shown in the GUI's About window, or via "
+        "`pblearn env` on the command line."
+        % (
+            "s" if plural else "",
+            names,
+            "are" if plural else "is",
+            "them" if plural else "it",
+        )
+    )
+
+
+def _missing_module_note(language, err):
+    """A short, generic note to append to a Python "error" outcome's
+    feedback when the failure was specifically an unresolvable
+    import (``ModuleNotFoundError: No module named 'x'`` on the last
+    traceback line) -- never naming the module, the same "class name
+    only, never the message" policy :func:`_error_class_name` already
+    follows for the rest of this line, since a package genuinely
+    missing from this environment and a typo'd, nonexistent one
+    produce the exact same error and can't be told apart. The
+    attempt is still graded wrong either way (see
+    :func:`grade_code`'s own docstring) -- this just names *why*, a
+    plausible lead rather than a verdict.
+
+    Unconditional, unlike the rest of this outcome's own feedback
+    (gated behind ``practice_mode`` -- see :func:`_failure_feedback`):
+    this is environment information, not a hint about the solution,
+    and nothing in it exceeds what the student's own ``import``
+    statement already told them.
+    """
+    if language != "python":
+        return ""
+
+    lines = [l for l in err.strip().splitlines() if l.strip()]
+    if not lines:
+        return ""
+
+    if re.match(r"^ModuleNotFoundError: No module named", lines[-1]):
+        return "Your answer is trying to use a module that is not installed."
+
+    return ""
 
 
 def _resolve_java_bin(name, rc_source):
@@ -622,20 +781,29 @@ def _error_class_name_java(stderr):
     return m.group(1).rsplit(".", 1)[-1]
 
 
-def _failure_feedback(outcome, err, practice_mode, error_extractor):
+def _failure_feedback(outcome, err, practice_mode, error_extractor, language):
     """Map a non-"ok" runner outcome (``"timeout"``/``"compile_error"``/
     ``"error"``) to ``(False, feedback)``, the shared rule
     :func:`grade_code`'s docstring documents -- ``error_extractor`` is
     the language-specific exception-class-name picker
     (:func:`_error_class_name` for Python, :func:`_error_class_name_java`
-    for Java) used only for the ``"error"`` case.
+    for Java) used only for the ``"error"`` case. ``language`` gates
+    :func:`_missing_module_note`, appended to an ``"error"`` outcome's
+    feedback regardless of ``practice_mode`` -- see that function's
+    own docstring for why this one note isn't gated the same way the
+    rest of this outcome's detail is.
     """
     if outcome == "timeout":
         return False, err if practice_mode else ""
     if outcome == "compile_error":
         return False, err if practice_mode else ""
 
-    return False, error_extractor(err) if practice_mode else ""
+    feedback = error_extractor(err) if practice_mode else ""
+    note = _missing_module_note(language, err)
+    if note:
+        feedback = "%s\n\n%s" % (feedback, note) if feedback else note
+
+    return False, feedback
 
 
 def grade_code(q, source, practice_mode=False, rc_source=None):
@@ -644,9 +812,24 @@ def grade_code(q, source, practice_mode=False, rc_source=None):
     Dispatches on ``q.language`` (default ``"python"``) to one of
     ``_RUNNERS`` -- see ``_run_python``/``_run_java``'s own
     docstrings for the per-language mechanics. May raise
-    GradingUnavailableError (Java only, for now) if that language's
-    toolchain isn't installed; callers must catch this separately,
+    GradingUnavailableError if that language's toolchain isn't
+    installed (Java only), or -- ``language: python`` only -- if the
+    question's own ``solution`` block imports a module this
+    environment doesn't have (checked once, upfront, before the
+    student's own code ever runs: see ``_top_level_imports``/
+    ``_find_missing_modules``; a broken question is an environment
+    problem regardless of what the student submits, the same
+    reasoning as a missing JDK). Callers must catch this separately,
     see that class's docstring.
+
+    Separately -- not raised, since it isn't an environment problem
+    the same way -- if the *student's own* code (not the solution)
+    fails with an unresolvable import, the ordinary wrong-answer
+    feedback below gets one extra, unconditional note added (see
+    ``_missing_module_note``): a package genuinely missing from this
+    environment and a typo'd, nonexistent one produce the exact same
+    error and can't be told apart, so this is still graded wrong
+    either way, exactly like any other bug in the student's answer.
 
     ``rc_source`` (a :class:`pblearn.store.Store`'s own
     ``rc_source``, left unset by direct/test callers with no home
@@ -700,7 +883,11 @@ def grade_code(q, source, practice_mode=False, rc_source=None):
       (Java, including a failing ``assert`` in a ``plain-main`` tests
       run) -- enough of a hint to look the right thing up without
       handing over the message text, which can itself echo back the
-      student's own data/source.
+      student's own data/source. One exception to this gate,
+      Python-only: an unresolvable import gets its own plain note
+      regardless of ``practice_mode`` (see
+      :func:`_missing_module_note`) -- environment information, not a
+      hint about the solution.
     - **A timeout** (``outcome == "timeout"``, a runner's own
       ``TimeoutExpired`` branch -- an infinite loop, not an
       exception). Proficiency mode: ``""``. Practice mode: the
@@ -732,6 +919,17 @@ def grade_code(q, source, practice_mode=False, rc_source=None):
         _error_class_name_java if q.language == "java" else _error_class_name
     )
 
+    if q.language == "python":
+        solution = q.blocks.get("solution")
+        if solution:
+            missing = _find_missing_modules(
+                _top_level_imports(solution), rc_source
+            )
+            if missing:
+                raise GradingUnavailableError(
+                    _missing_solution_module_message(missing)
+                )
+
     if q.language == "python" and q.test_framework == "script":
         combined = source
         if "tests" in q.blocks:
@@ -742,7 +940,7 @@ def grade_code(q, source, practice_mode=False, rc_source=None):
         )
         if outcome != "ok":
             return _failure_feedback(
-                outcome, err, practice_mode, error_extractor
+                outcome, err, practice_mode, error_extractor, q.language
             )
     else:
         out = ""
@@ -753,7 +951,7 @@ def grade_code(q, source, practice_mode=False, rc_source=None):
             )
             if outcome != "ok":
                 return _failure_feedback(
-                    outcome, err, practice_mode, error_extractor
+                    outcome, err, practice_mode, error_extractor, q.language
                 )
 
         if "expected" in q.blocks:
@@ -762,7 +960,7 @@ def grade_code(q, source, practice_mode=False, rc_source=None):
             )
             if outcome != "ok":
                 return _failure_feedback(
-                    outcome, err, practice_mode, error_extractor
+                    outcome, err, practice_mode, error_extractor, q.language
                 )
 
     if "expected" in q.blocks:
