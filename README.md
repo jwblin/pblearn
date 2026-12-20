@@ -21,14 +21,14 @@ Download and run a small installer once; it sets up a dedicated
 (no separate Python/Java/OCR install of your own), and leaves a
 shortcut behind. No command line, before or after.
 
-1. Download the installer for your platform (latest release, `v0.1.15`):
+1. Download the installer for your platform (latest release, `v0.1.16`):
 
    | Platform | Download |
    | --- | --- |
-   | Windows | [pblearn-conda-dist-windows-latest-v0.1.15.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.15/pblearn-conda-dist-windows-latest-v0.1.15.zip) |
-   | macOS (Apple Silicon) | [pblearn-conda-dist-macos-latest-v0.1.15.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.15/pblearn-conda-dist-macos-latest-v0.1.15.zip) |
-   | macOS (Intel) | [pblearn-conda-dist-macos-15-intel-v0.1.15.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.15/pblearn-conda-dist-macos-15-intel-v0.1.15.zip) |
-   | Linux (Ubuntu 22.04+) | [pblearn-conda-dist-ubuntu-22.04-v0.1.15.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.15/pblearn-conda-dist-ubuntu-22.04-v0.1.15.zip) |
+   | Windows | [pblearn-conda-dist-windows-latest-v0.1.16.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.16/pblearn-conda-dist-windows-latest-v0.1.16.zip) |
+   | macOS (Apple Silicon) | [pblearn-conda-dist-macos-latest-v0.1.16.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.16/pblearn-conda-dist-macos-latest-v0.1.16.zip) |
+   | macOS (Intel) | [pblearn-conda-dist-macos-15-intel-v0.1.16.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.16/pblearn-conda-dist-macos-15-intel-v0.1.16.zip) |
+   | Linux (Ubuntu 22.04+) | [pblearn-conda-dist-ubuntu-22.04-v0.1.16.zip](https://github.com/jwblin/pblearn/releases/download/v0.1.16/pblearn-conda-dist-ubuntu-22.04-v0.1.16.zip) |
 
    All four are on the [Releases](https://github.com/jwblin/pblearn/releases)
    page too, along with every previous version if you ever need one
