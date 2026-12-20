@@ -6205,6 +6205,66 @@ class T(unittest.TestCase):
 
         self.assertIn("PRINT", text.upper())
 
+    def test_downscaled_path_leaves_small_images_unchanged(self):
+        """An image already within _MAX_LONG_SIDE is returned as-is --
+        no temp file written, nothing to clean up.
+        """
+        from PIL import Image
+
+        from pblearn.gui.ocr import _downscaled_path
+
+        path = os.path.join(self.tmp.name, "small.png")
+        Image.new("RGB", (400, 100), color="white").save(path)
+
+        self.assertEqual(_downscaled_path(path), path)
+
+    def test_downscaled_path_shrinks_oversized_images(self):
+        """An image whose long side exceeds _MAX_LONG_SIDE comes back
+        as a different path, downscaled to fit it -- confirmed
+        directly (wiki/decisions/ocr-package-investigation.md's
+        "Round 3") that PaddleOCR's own internal auto-resize past
+        this same threshold produces measurably worse recognized text
+        than doing it ourselves first.
+        """
+        from PIL import Image
+
+        from pblearn.gui.ocr import _MAX_LONG_SIDE, _downscaled_path
+
+        path = os.path.join(self.tmp.name, "huge.png")
+        Image.new("RGB", (5000, 3000), color="white").save(path)
+
+        resized_path = _downscaled_path(path)
+        try:
+            self.assertNotEqual(resized_path, path)
+            with Image.open(resized_path) as resized:
+                self.assertEqual(max(resized.size), _MAX_LONG_SIDE)
+                self.assertEqual(
+                    resized.size, (_MAX_LONG_SIDE, int(_MAX_LONG_SIDE * 3 / 5))
+                )
+        finally:
+            os.remove(resized_path)
+
+    def test_ocr_image_cleans_up_its_own_resized_temp_file(self):
+        """ocr_image() itself doesn't leak the temp file
+        _downscaled_path() creates for an oversized photo -- real OCR
+        still runs against the downscaled copy, not the original.
+        """
+        from PIL import Image, ImageDraw, ImageFont
+
+        path = os.path.join(self.tmp.name, "huge_code.png")
+        img = Image.new("RGB", (4500, 1200), color="white")
+        draw = ImageDraw.Draw(img)
+        font = ImageFont.load_default(size=200)
+        draw.text((40, 400), "PRINT 4", fill="black", font=font)
+        img.save(path)
+
+        before = set(os.listdir(tempfile.gettempdir()))
+        text = ocr_image(path)
+        after = set(os.listdir(tempfile.gettempdir()))
+
+        self.assertIn("PRINT", text.upper())
+        self.assertEqual(before, after)
+
     def test_gui_bridge_get_goals(self):
         """get_goals() reflects store.goals exactly."""
         self.store.data["goals"] = ["py.print", "py.types"]
