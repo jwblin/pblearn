@@ -2370,6 +2370,48 @@ class T(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("0 to 100", out)
 
+    def test_env_reports_conda_environment_when_present(self):
+        """'pblearn env' prints the conda environment's name and full
+        path when running inside one.
+        """
+        from unittest import mock
+
+        with mock.patch(
+            "pblearn.cli.conda_env_info",
+            return_value=("pblearn", "/fake/envs/pblearn"),
+        ):
+            code, out = self._cli("env")
+
+        self.assertEqual(code, 0)
+        self.assertIn("pblearn", out)
+        self.assertIn("/fake/envs/pblearn", out)
+
+    def test_env_reports_when_not_in_a_conda_environment(self):
+        """'pblearn env' says so plainly when not running inside a
+        conda environment at all, rather than guessing or crashing.
+        """
+        from unittest import mock
+
+        with mock.patch(
+            "pblearn.cli.conda_env_info", return_value=(None, None)
+        ):
+            code, out = self._cli("env")
+
+        self.assertEqual(code, 0)
+        self.assertIn("Not running inside a conda environment", out)
+
+    def test_env_never_touches_home(self):
+        """'pblearn env' works even against a --home that doesn't
+        exist at all -- it's about the Python environment, not a
+        student/teacher data directory, so it must never construct a
+        Store/Library first.
+        """
+        io = ScriptIO([])
+
+        code = main(["--home", "/nonexistent/path/for/this/test", "env"], io)
+
+        self.assertEqual(code, 0)
+
     def test_similarity_override_affects_library(self):
         """A configured ocr.min_similarity is reflected in a reloaded
         library's own min_similarity attribute.
@@ -4104,6 +4146,160 @@ class T(unittest.TestCase):
 
         self.assertFalse(ok)
         self.assertEqual(fb, "ValueError")
+
+    def _solution_question(self, solution_import):
+        """A ``language: python`` code question whose own reference
+        ``solution`` block imports ``solution_import`` -- for
+        exercising grade_code()'s upfront missing-module check against
+        the solution specifically, independent of whatever the
+        student submits.
+        """
+        return parse_question(
+            "---\nid: x\ntype: code\nteaches: y\n---\n"
+            "q\n\n"
+            "```solution\n%s\nprint(1)\n```\n\n"
+            "```expected\n1\n```\n" % solution_import
+        )
+
+    def test_grade_code_raises_when_solution_imports_missing_module(self):
+        """A reference solution that imports a module this
+        environment doesn't have raises GradingUnavailableError --
+        an environment problem, not a wrong answer -- before the
+        student's own code is ever run at all, checked upfront
+        regardless of what they submitted.
+        """
+        from pblearn import grading
+
+        q = self._solution_question("import totally_fake_nonexistent_pkg_xyz")
+
+        with self.assertRaises(grading.GradingUnavailableError) as ctx:
+            grading.grade_code(q, "print(1)")
+
+        message = str(ctx.exception)
+        self.assertIn("totally_fake_nonexistent_pkg_xyz", message)
+        self.assertIn("pblearn conda environment", message)
+        self.assertIn("conda install", message)
+        self.assertIn("pip install", message)
+        self.assertIn("About window", message)
+        self.assertIn("pblearn env", message)
+
+    def test_grade_code_solution_check_ignores_available_modules(self):
+        """A reference solution that only imports something genuinely
+        available (stdlib, here) never raises -- grading proceeds
+        normally.
+        """
+        from pblearn import grading
+
+        q = self._solution_question("import os")
+
+        ok, fb = grading.grade_code(q, "print(1)")
+
+        self.assertTrue(ok)
+
+    def test_grade_code_solution_check_skipped_without_a_solution_block(self):
+        """A question with no solution block at all skips this check
+        entirely -- nothing to statically scan, and no false
+        "nothing missing" claim needed either.
+        """
+        from pblearn import grading
+
+        q = self._tests_and_expected_question()
+
+        ok, fb = grading.grade_code(q, "total = 1 + 2 + 3\nprint(total)")
+
+        self.assertTrue(ok)
+
+    def test_grade_code_student_import_error_graded_wrong_with_note(self):
+        """The student's own code (not the solution) importing a
+        module this environment doesn't have is still graded wrong,
+        same as any other bug -- genuinely missing from this
+        environment and a typo'd, nonexistent module name produce the
+        exact same error and can't be told apart -- but gets one
+        extra, unconditional note on top of the ordinary feedback,
+        appended even in proficiency mode since it's environment
+        information, not a hint about the solution.
+        """
+        from pblearn import grading
+
+        q = self._tests_and_expected_question()
+        source = (
+            "import totally_fake_nonexistent_pkg_xyz\ntotal = 6\nprint(total)"
+        )
+
+        ok, fb = grading.grade_code(q, source)
+        self.assertFalse(ok)
+        self.assertEqual(
+            fb, "Your answer is trying to use a module that is not installed."
+        )
+
+        ok, fb = grading.grade_code(q, source, practice_mode=True)
+        self.assertFalse(ok)
+        self.assertIn("ModuleNotFoundError", fb)
+        self.assertIn(
+            "Your answer is trying to use a module that is not installed.",
+            fb,
+        )
+
+    def test_grade_code_other_errors_have_no_missing_module_note(self):
+        """An ordinary bug (not an import problem at all) never gets
+        the missing-module note tacked on -- it's specific to an
+        actually-unresolvable import, not every failure.
+        """
+        from pblearn import grading
+
+        q = self._tests_and_expected_question()
+
+        ok, fb = grading.grade_code(
+            q, "raise ValueError('oops')", practice_mode=True
+        )
+
+        self.assertFalse(ok)
+        self.assertEqual(fb, "ValueError")
+
+    def test_grade_code_missing_module_note_is_python_only(self):
+        """The missing-module note is Python-specific -- a Java
+        failure never gets it tacked on, regardless of what its own
+        stderr happens to say.
+        """
+        from pblearn import grading
+
+        self.assertEqual(
+            grading._missing_module_note(
+                "java", "ModuleNotFoundError: No module named 'x'"
+            ),
+            "",
+        )
+
+    def test_top_level_imports_handles_every_import_form(self):
+        """import/import-as/import-dotted/from-import all resolve to
+        their own top-level package name; a relative import (level >
+        0) is skipped entirely, since it names nothing externally
+        installable to check.
+        """
+        from pblearn import grading
+
+        source = (
+            "import os\n"
+            "import xml.etree.ElementTree as ET\n"
+            "from collections import OrderedDict\n"
+            "from urllib.request import urlopen\n"
+            "from . import sibling\n"
+            "def f():\n"
+            "    import json\n"
+        )
+
+        self.assertEqual(
+            grading._top_level_imports(source),
+            {"os", "xml", "collections", "urllib", "json"},
+        )
+
+    def test_top_level_imports_returns_empty_set_for_invalid_syntax(self):
+        """A solution block that doesn't even parse is skipped by this
+        check entirely, rather than crashing grading over unrelated
+        authoring syntax this check isn't built to report on."""
+        from pblearn import grading
+
+        self.assertEqual(grading._top_level_imports("def(:::"), set())
 
     def _java_question(self, expected="Hello, world!"):
         """A ``language: java`` code question with an expected block,
@@ -6529,6 +6725,41 @@ class T(unittest.TestCase):
         self.assertTrue(about["license"].startswith("BSD 3-Clause License"))
         self.assertIn("Copyright (c)", about["license"])
 
+    def test_gui_bridge_get_about_reports_conda_env_when_present(self):
+        """get_about() surfaces the same (name, path) pair
+        conda_env_info() returns -- the same information `pblearn
+        env` reports on the command line.
+        """
+        from unittest import mock
+
+        api = Api(self.lib, self.store)
+
+        with mock.patch(
+            "pblearn.gui.bridge.conda_env_info",
+            return_value=("pblearn", "/fake/envs/pblearn"),
+        ):
+            about = api.get_about()
+
+        self.assertEqual(about["conda_env_name"], "pblearn")
+        self.assertEqual(about["conda_env_path"], "/fake/envs/pblearn")
+
+    def test_gui_bridge_get_about_reports_no_conda_env_when_absent(self):
+        """Not running inside a conda environment at all (e.g. a
+        from-source run) reports both fields as None, rather than
+        guessing or omitting them.
+        """
+        from unittest import mock
+
+        api = Api(self.lib, self.store)
+
+        with mock.patch(
+            "pblearn.gui.bridge.conda_env_info", return_value=(None, None)
+        ):
+            about = api.get_about()
+
+        self.assertIsNone(about["conda_env_name"])
+        self.assertIsNone(about["conda_env_path"])
+
     def test_gui_bridge_open_docs_opens_browser_when_reachable(self):
         """open_docs() checks the real docs URL's reachability first,
         then opens it in the default browser and reports ok -- both
@@ -8914,6 +9145,65 @@ class StoreLockedTests(unittest.TestCase):
                 data = json.load(f)
 
             self.assertEqual(data["goals"], ["py.loops"])
+
+
+class CondaEnvTests(unittest.TestCase):
+    """conda_env_info() -- see pblearn/condaenv.py."""
+
+    def test_reports_name_and_path_when_both_env_vars_set(self):
+        """The common case: both CONDA_PREFIX and CONDA_DEFAULT_ENV
+        are set (a real `conda activate`/`conda run` always sets
+        both) -- reports them directly.
+        """
+        from unittest import mock
+
+        from pblearn.condaenv import conda_env_info
+
+        with mock.patch.dict(
+            os.environ,
+            {
+                "CONDA_PREFIX": "/fake/envs/pblearn",
+                "CONDA_DEFAULT_ENV": "pblearn",
+            },
+        ):
+            name, path = conda_env_info()
+
+        self.assertEqual(name, "pblearn")
+        self.assertEqual(path, "/fake/envs/pblearn")
+
+    def test_falls_back_to_prefix_basename_without_default_env(self):
+        """CONDA_PREFIX set but CONDA_DEFAULT_ENV not -- falls back to
+        the prefix directory's own basename as the name, rather than
+        reporting no name at all for an environment that's clearly
+        active.
+        """
+        from unittest import mock
+
+        from pblearn.condaenv import conda_env_info
+
+        with mock.patch.dict(os.environ, clear=True):
+            os.environ["CONDA_PREFIX"] = "/fake/envs/my-pblearn-env/"
+
+            name, path = conda_env_info()
+
+        self.assertEqual(name, "my-pblearn-env")
+        self.assertEqual(path, "/fake/envs/my-pblearn-env/")
+
+    def test_reports_none_when_not_running_in_conda(self):
+        """Neither variable set -- not running inside a conda
+        environment at all (a plain venv, system Python, or a
+        from-source run) -- reports (None, None) rather than
+        guessing.
+        """
+        from unittest import mock
+
+        from pblearn.condaenv import conda_env_info
+
+        with mock.patch.dict(os.environ, clear=True):
+            name, path = conda_env_info()
+
+        self.assertIsNone(name)
+        self.assertIsNone(path)
 
 
 if __name__ == "__main__":
