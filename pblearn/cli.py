@@ -423,7 +423,8 @@ def main(argv=None, io=None):
 
     sub.add_parser(
         "env",
-        help="show the conda environment pblearn is running in",
+        help="show the conda environment (if any) and Python "
+        "interpreter pblearn is running under",
     )
 
     vf = sub.add_parser(
@@ -450,6 +451,14 @@ def main(argv=None, io=None):
         else:
             io.say("Conda environment: %s" % name)
             io.say("Location: %s" % path)
+        # Shown either way, conda or not -- a question's missing
+        # package might be missing because grading runs under some
+        # *other* interpreter entirely (not this one -- see
+        # grading.python.interpreter in .pblearnrc), but this is at
+        # least the one piece nothing else in this command can tell
+        # the user otherwise: exactly which python is running right
+        # now, so "conda/pip install" has somewhere concrete to aim.
+        io.say("Python: %s" % sys.executable)
         return 0
 
     if a.cmd == "verify":

@@ -10,6 +10,7 @@ the other).
 """
 
 import os
+import sys
 
 
 def conda_env_info():
@@ -30,10 +31,28 @@ def conda_env_info():
     a conda environment's directory name *is* its name, whether it
     lives under a named ``envs/`` registry or was given as a raw
     path.
+
+    Falls back to ``sys.prefix`` when ``CONDA_PREFIX`` isn't set at
+    all: invoking an environment's own interpreter directly by its
+    path (``~/anaconda3/envs/foo/bin/python3 -m pblearn env``, rather
+    than ``conda activate``/``conda run``) never sets either env var
+    -- those are only ever set by conda's own activation machinery,
+    not inferred from the executable's location -- but the
+    interpreter still really is running inside that environment.
+    Every conda environment directory has its own ``conda-meta/``
+    subdirectory (confirmed directly against this machine's own
+    installs); checking for it is a standard, activation-independent
+    way to tell. An explicit, real activation is still trusted first
+    whenever it's actually present, since it's the more authoritative
+    signal when both could apply (e.g. a per-process override).
     """
     prefix = os.environ.get("CONDA_PREFIX")
+
     if not prefix:
-        return None, None
+        if os.path.isdir(os.path.join(sys.prefix, "conda-meta")):
+            prefix = sys.prefix
+        else:
+            return None, None
 
     name = os.environ.get("CONDA_DEFAULT_ENV") or os.path.basename(
         prefix.rstrip(os.sep)
