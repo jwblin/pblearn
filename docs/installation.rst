@@ -60,11 +60,23 @@ a terminal yourself if you don't want to:
   number — or says "Not running inside a conda environment" if the
   GUI itself isn't currently running inside one (e.g. a from-source
   run with no conda active).
-* **The command line**: ``pblearn env`` prints the same two things.
-  Works the same way whether you're running the conda-distributed
-  install or from source — it reports whatever conda environment the
-  *currently running* ``pblearn``/``python`` process actually is (or
-  isn't) inside, nothing pre-recorded or assumed.
+* **The command line**: ``pblearn env`` prints the same two things,
+  plus the exact Python interpreter being used (``sys.executable``)
+  either way — shown even when not running inside a conda
+  environment at all, since that's still the one concrete fact that
+  explains why a package isn't being found: it names exactly which
+  ``python`` ``conda install``/``pip install`` needs to target.
+
+Either reports the *currently running* process's own environment,
+nothing pre-recorded or assumed — including when an environment's
+interpreter is invoked directly by its full path
+(``~/anaconda3/envs/<name>/bin/python3 -m pblearn env``) rather than
+via ``conda activate``/``conda run``: that bypasses conda's own
+activation entirely, so neither ``CONDA_PREFIX`` nor
+``CONDA_DEFAULT_ENV`` get set, but the directory the interpreter
+itself lives in is still detectably a conda environment (every one
+has its own ``conda-meta/`` subdirectory), so this is detected either
+way.
 
 Once you have the path, activate it directly
 (``conda activate <path>``, or ``<path>/bin/conda`` on its own) before
