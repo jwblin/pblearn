@@ -9,8 +9,26 @@ enough" means the same thing everywhere -- without either needing
 
 import difflib
 import os
+import tempfile
 
 SUPPORTED_EXTENSIONS = (".jpg", ".jpeg", ".png")
+
+# PaddleOCR's own internal limit silently auto-resizes anything over
+# 4000px on its long side before recognizing it -- confirmed directly
+# that this measurably produces *worse* recognized text than
+# deliberately downscaling to within this limit ourselves first, with
+# PIL's own LANCZOS resampling, before ever calling predict() (see
+# wiki/decisions/ocr-package-investigation.md's "Round 3" section for
+# the real side-by-side results this number comes from). Picked
+# comfortably under PaddleOCR's own 4000px trigger, not at the edge
+# of it -- confirmed directly to give the same, best-observed result
+# as a narrower 1400px target too, so there's a real margin here, not
+# a hairline-tuned one. A real phone photo (the normal case for a
+# code_handwritten upload) routinely exceeds 4000px on its long side,
+# so this is the common case, not an edge case. Never upscales a
+# smaller image -- there's no evidence that would help, and it risks
+# introducing its own blur for no measured benefit.
+_MAX_LONG_SIDE = 2000
 
 # Pinned, not left to pick whatever's newest: confirmed directly that
 # the default (PP-OCRv6) models fail outright against the only
@@ -99,6 +117,39 @@ def _get_ocr_engine():
     return _ocr_engine
 
 
+def _downscaled_path(path):
+    """Returns the path PaddleOCR should actually read: ``path``
+    itself if its long side is already within ``_MAX_LONG_SIDE``, or
+    a freshly-written, downscaled temp-file copy otherwise (the
+    caller's responsibility to remove once done with it).
+
+    Raises whatever ``PIL.Image.open``/``.resize``/``.save`` itself
+    raises on a corrupt or unreadable file -- deliberately not caught
+    here, since :func:`ocr_image`'s own broad ``except Exception``
+    already turns any failure at this stage into the same ``OcrError``
+    a failed ``predict()`` call would.
+    """
+    from PIL import Image
+
+    with Image.open(path) as img:
+        long_side = max(img.size)
+        if long_side <= _MAX_LONG_SIDE:
+            return path
+
+        ratio = _MAX_LONG_SIDE / long_side
+        new_size = (
+            max(1, round(img.width * ratio)),
+            max(1, round(img.height * ratio)),
+        )
+        resized = img.resize(new_size, Image.LANCZOS)
+
+        fd, tmp_path = tempfile.mkstemp(suffix=os.path.splitext(path)[1])
+        os.close(fd)
+        resized.save(tmp_path)
+
+    return tmp_path
+
+
 def ocr_image(path):
     """Extract text from a handwritten code photo via PaddleOCR.
 
@@ -112,6 +163,10 @@ def ocr_image(path):
     (``session._code_handwritten()``, ``Api.upload_code_handwritten``)
     already check ``.strip()`` themselves rather than catching an
     exception for this case.
+
+    Downscales a too-large photo first via :func:`_downscaled_path`
+    -- see that constant's own comment for why this isn't just
+    defensive, but a measured, real accuracy fix.
     """
     ext = os.path.splitext(path)[1].lower()
     if ext not in SUPPORTED_EXTENSIONS:
@@ -125,17 +180,24 @@ def ocr_image(path):
             "(pip install paddlepaddle paddleocr). %s" % e
         )
 
+    predict_path = path
     try:
-        result = engine.predict(path)
+        predict_path = _downscaled_path(path)
+        result = engine.predict(predict_path)
     except Exception as e:
-        # paddleocr/paddlex raise a bare Exception for an unreadable
-        # image ("Image read Error: <path>"), confirmed directly --
-        # no more specific class is exposed to catch instead, so this
-        # is deliberately broad, scoped to just this one call.
+        # Covers both a corrupt/unreadable image (PIL raising while
+        # opening/resizing it) and paddleocr/paddlex's own bare
+        # Exception for one ("Image read Error: <path>", confirmed
+        # directly -- no more specific class is exposed to catch
+        # instead), so this is deliberately broad, scoped to just
+        # this one call.
         raise OcrError(
             "That file has to be a JPEG or PNG image that can "
             "actually be opened as an image. %s" % e
         )
+    finally:
+        if predict_path != path:
+            os.remove(predict_path)
 
     if not result:
         return ""
