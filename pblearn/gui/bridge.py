@@ -6,6 +6,8 @@ import base64
 import os
 import re
 import time
+import urllib.request
+import webbrowser
 
 from .. import __version__, badge, clone, grading, mint, verify
 from ..graph import (
@@ -85,6 +87,15 @@ _PLAN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 _ABOUT_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "about"
 )
+
+# The Help rail icon's target -- see wiki/future-features.md's own
+# "GUI: a Help button that opens the documentation in a browser"
+# entry (now acted on). A publicly hosted copy, not the gitignored
+# local docs/_build/html/ or anything bundled into a binary, so this
+# works identically for every install (source or packaged, any OS)
+# with no packaging work of its own -- the tradeoff that entry
+# worked through before settling here.
+_DOCS_URL = "https://jwblin.github.io/pblearn/"
 
 
 def _open_home(path, key=None, frozen=None):
@@ -1704,6 +1715,32 @@ class Api:
             "credits": credits,
             "license": license_text,
         }
+
+    def open_docs(self):
+        """Open pblearn's publicly hosted documentation index
+        (``_DOCS_URL``) in the user's default browser via the
+        stdlib's own ``webbrowser.open()`` -- fits pblearn's
+        stdlib-only philosophy exactly, the same reason About reads
+        its own package-internal file copies instead of adding a
+        dependency.
+
+        Checks reachability first, with a real request against
+        ``_DOCS_URL`` itself (not just "is there some internet") --
+        if that fails for any reason (no connection, DNS failure,
+        a timeout), the browser is never opened at all and
+        ``{"ok": False}`` is returned instead, so the frontend can
+        show its own clear "internet access is needed" message
+        rather than a browser window popping up to its own generic
+        "can't reach this page" error for no apparent reason.
+        """
+        try:
+            urllib.request.urlopen(_DOCS_URL, timeout=3)
+        except Exception:
+            return {"ok": False}
+
+        webbrowser.open(_DOCS_URL)
+
+        return {"ok": True}
 
     def pick_directory(self):
         """Open a native "choose a folder" dialog; return the picked

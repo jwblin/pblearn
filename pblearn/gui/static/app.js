@@ -2038,17 +2038,26 @@
     .getElementById("aboutModalDone")
     .addEventListener("click", closeAboutModal);
 
-  // ---- help (placeholder) ----
+  // ---- help ----
 
   var helpModal = document.getElementById("helpModal");
+  var helpModalMessage = document.getElementById("helpModalMessage");
 
-  function openHelpModal() {
-    /* A static placeholder -- no Api call needed at all, unlike
-       About's get_about(), since there's nothing to fetch yet. */
-    helpModal.hidden = false;
-  }
-
-  document.getElementById("helpBtn").addEventListener("click", openHelpModal);
+  document.getElementById("helpBtn").addEventListener("click", function () {
+    /* open_docs() checks real reachability first (a short, timeout-
+       bounded request against the docs URL itself), so this only
+       ever opens the browser once that's confirmed to work --
+       callApi() already wraps the wait in the busy cursor. Nothing
+       pops up on success; the browser opening is feedback enough.
+       This modal only ever appears for the one failure case. */
+    callApi("open_docs").then(function (result) {
+      if (!result.ok) {
+        helpModalMessage.textContent =
+          "Internet access is needed to view pblearn's documentation.";
+        helpModal.hidden = false;
+      }
+    });
+  });
 
   function closeHelpModal() {
     helpModal.hidden = true;
