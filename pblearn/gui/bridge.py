@@ -10,6 +10,7 @@ import urllib.request
 import webbrowser
 
 from .. import __version__, badge, clone, grading, mint, verify
+from ..condaenv import conda_env_info
 from ..graph import (
     build_plan,
     concept_depths,
@@ -1693,10 +1694,14 @@ class Api:
 
     def get_about(self):
         """Return the About window's content: project name, version,
-        the Credits page's own prose, and the full BSD 3-Clause
-        license text -- read from pblearn/about/'s own package-
-        internal copies of ``docs/credits.rst`` and ``LICENSE``
-        (see ``_ABOUT_DIR``), not those files directly.
+        the Credits page's own prose, the full BSD 3-Clause license
+        text -- read from pblearn/about/'s own package-internal
+        copies of ``docs/credits.rst`` and ``LICENSE`` (see
+        ``_ABOUT_DIR``), not those files directly -- and the conda
+        environment this process is actually running in, if any (see
+        ``conda_env_info()``; ``conda_env_name``/``conda_env_path``
+        are both ``None`` when not running inside one), the same
+        pairing ``pblearn env`` reports on the command line.
         """
         with open(
             os.path.join(_ABOUT_DIR, "credits.rst"), encoding="utf-8"
@@ -1709,11 +1714,15 @@ class Api:
         with open(os.path.join(_ABOUT_DIR, "LICENSE"), encoding="utf-8") as f:
             license_text = f.read().strip()
 
+        conda_env_name, conda_env_path = conda_env_info()
+
         return {
             "name": "pblearn",
             "version": __version__,
             "credits": credits,
             "license": license_text,
+            "conda_env_name": conda_env_name,
+            "conda_env_path": conda_env_path,
         }
 
     def open_docs(self):

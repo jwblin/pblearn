@@ -1985,6 +1985,7 @@
   var aboutModal = document.getElementById("aboutModal");
   var aboutName = document.getElementById("aboutName");
   var aboutVersion = document.getElementById("aboutVersion");
+  var aboutCondaEnv = document.getElementById("aboutCondaEnv");
   var aboutCredits = document.getElementById("aboutCredits");
   var aboutLicense = document.getElementById("aboutLicense");
 
@@ -1997,11 +1998,16 @@
        verbatim; the license text is shown exactly as the LICENSE
        file has it, via .textContent plus CSS white-space: pre-wrap,
        since that's an intentionally-formatted document, not
-       hand-wrapped prose meant to reflow. */
+       hand-wrapped prose meant to reflow. The conda environment line
+       is the same pairing `pblearn env` reports on the command line
+       -- see get_about()'s own docstring. */
     aboutModal.hidden = false;
     callApi("get_about").then(function (about) {
       aboutName.textContent = about.name;
       aboutVersion.textContent = "Version " + about.version;
+      aboutCondaEnv.textContent = about.conda_env_name
+        ? about.conda_env_name + " (" + about.conda_env_path + ")"
+        : "Not running inside a conda environment.";
       aboutCredits.innerHTML = renderPromptHtml(about.credits);
       aboutLicense.textContent = about.license;
     });

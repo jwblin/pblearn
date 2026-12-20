@@ -10,6 +10,7 @@ from . import __version__
 from . import clone
 from . import mint
 from . import verify
+from .condaenv import conda_env_info
 from .graph import (
     build_plan,
     parse_requirement,
@@ -420,6 +421,11 @@ def main(argv=None, io=None):
         help="disable certificate generation for these clone(s)",
     )
 
+    sub.add_parser(
+        "env",
+        help="show the conda environment pblearn is running in",
+    )
+
     vf = sub.add_parser(
         "verify",
         help="teacher: check a mastery certificate's signature",
@@ -433,6 +439,18 @@ def main(argv=None, io=None):
     )
 
     a = ap.parse_args(argv)
+
+    if a.cmd == "env":
+        # Never touches --home/Store/Library -- this is about the
+        # Python environment pblearn itself is running in, not a
+        # student/teacher data directory.
+        name, path = conda_env_info()
+        if name is None:
+            io.say("Not running inside a conda environment.")
+        else:
+            io.say("Conda environment: %s" % name)
+            io.say("Location: %s" % path)
+        return 0
 
     if a.cmd == "verify":
         # Never touches --home/Store/Library -- a certificate and a
