@@ -2372,8 +2372,9 @@ class T(unittest.TestCase):
 
     def test_env_reports_conda_environment_when_present(self):
         """'pblearn env' prints the conda environment's name and full
-        path when running inside one.
+        path when running inside one, plus the interpreter path.
         """
+        import sys
         from unittest import mock
 
         with mock.patch(
@@ -2385,11 +2386,16 @@ class T(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("pblearn", out)
         self.assertIn("/fake/envs/pblearn", out)
+        self.assertIn(sys.executable, out)
 
     def test_env_reports_when_not_in_a_conda_environment(self):
         """'pblearn env' says so plainly when not running inside a
-        conda environment at all, rather than guessing or crashing.
+        conda environment at all, rather than guessing or crashing --
+        but still prints the interpreter path, since that's the one
+        thing it *can* tell the user regardless, and the whole reason
+        a package might not be found.
         """
+        import sys
         from unittest import mock
 
         with mock.patch(
@@ -2399,6 +2405,7 @@ class T(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertIn("Not running inside a conda environment", out)
+        self.assertIn(sys.executable, out)
 
     def test_env_never_touches_home(self):
         """'pblearn env' works even against a --home that doesn't
@@ -9190,20 +9197,74 @@ class CondaEnvTests(unittest.TestCase):
         self.assertEqual(path, "/fake/envs/my-pblearn-env/")
 
     def test_reports_none_when_not_running_in_conda(self):
-        """Neither variable set -- not running inside a conda
-        environment at all (a plain venv, system Python, or a
-        from-source run) -- reports (None, None) rather than
-        guessing.
+        """Neither env var set, and sys.prefix itself isn't a conda
+        environment either (no conda-meta/ subdirectory) -- a plain
+        venv, system Python, or a from-source run -- reports (None,
+        None) rather than guessing. sys.prefix is mocked to a real,
+        empty throwaway directory rather than trusted as-is, since
+        this very test suite normally runs inside a real conda
+        environment.
         """
+        import sys
         from unittest import mock
 
         from pblearn.condaenv import conda_env_info
 
-        with mock.patch.dict(os.environ, clear=True):
+        with tempfile.TemporaryDirectory() as not_conda, mock.patch.dict(
+            os.environ, clear=True
+        ), mock.patch.object(sys, "prefix", not_conda):
             name, path = conda_env_info()
 
         self.assertIsNone(name)
         self.assertIsNone(path)
+
+    def test_falls_back_to_sys_prefix_conda_meta_when_env_vars_unset(self):
+        """Running an environment's own interpreter directly by its
+        path (bypassing `conda activate`/`conda run` entirely, which
+        never sets either env var) still reports that environment --
+        detected via its conda-meta/ subdirectory, a standard,
+        activation-independent marker every real conda environment
+        has.
+        """
+        import sys
+        from unittest import mock
+
+        from pblearn.condaenv import conda_env_info
+
+        with tempfile.TemporaryDirectory() as fake_env, mock.patch.dict(
+            os.environ, clear=True
+        ), mock.patch.object(sys, "prefix", fake_env):
+            os.makedirs(os.path.join(fake_env, "conda-meta"))
+
+            name, path = conda_env_info()
+
+        self.assertEqual(name, os.path.basename(fake_env))
+        self.assertEqual(path, fake_env)
+
+    def test_real_activation_wins_over_sys_prefix_fallback(self):
+        """CONDA_PREFIX, once set, is trusted over sys.prefix's own
+        conda-meta/ check -- the more authoritative, explicit signal
+        whenever both could apply (e.g. a tool that re-execs into a
+        *different* environment's interpreter after activation).
+        """
+        import sys
+        from unittest import mock
+
+        from pblearn.condaenv import conda_env_info
+
+        with tempfile.TemporaryDirectory() as sys_prefix_env, mock.patch.dict(
+            os.environ,
+            {
+                "CONDA_PREFIX": "/fake/envs/activated-one",
+                "CONDA_DEFAULT_ENV": "activated-one",
+            },
+        ), mock.patch.object(sys, "prefix", sys_prefix_env):
+            os.makedirs(os.path.join(sys_prefix_env, "conda-meta"))
+
+            name, path = conda_env_info()
+
+        self.assertEqual(name, "activated-one")
+        self.assertEqual(path, "/fake/envs/activated-one")
 
 
 if __name__ == "__main__":
