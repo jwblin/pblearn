@@ -34,6 +34,9 @@ API reference
 .. automodule:: pblearn.verify
    :members:
 
+.. automodule:: pblearn.condaenv
+   :members:
+
 .. automodule:: pblearn.cli
    :members:
 

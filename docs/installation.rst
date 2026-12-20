@@ -43,6 +43,35 @@ grades a submission, and what that interpreter/compiler can import,
 depends on it — see `Which interpreter/compiler grades a question`_
 below.
 
+.. _conda-env-info:
+
+Finding the conda environment pblearn is using
+------------------------------------------------
+
+A conda-distributed install creates its own dedicated conda
+environment (see above) — if you ever need to add a package to it
+directly (``conda install``/``pip install``, e.g. because a question
+needs something not already there), you need that environment's
+exact name and location first. Two ways to find it, without touching
+a terminal yourself if you don't want to:
+
+* **The GUI's About window** (the rail's "About" button) shows the
+  conda environment's name and full path, right under the version
+  number — or says "Not running inside a conda environment" if the
+  GUI itself isn't currently running inside one (e.g. a from-source
+  run with no conda active).
+* **The command line**: ``pblearn env`` prints the same two things.
+  Works the same way whether you're running the conda-distributed
+  install or from source — it reports whatever conda environment the
+  *currently running* ``pblearn``/``python`` process actually is (or
+  isn't) inside, nothing pre-recorded or assumed.
+
+Once you have the path, activate it directly
+(``conda activate <path>``, or ``<path>/bin/conda`` on its own) before
+running ``conda install``/``pip install`` — installing into the
+*wrong* environment (e.g. your own shell's default one, if different)
+would add the package somewhere pblearn itself never looks.
+
 .. _macos-gatekeeper:
 
 macOS: clearing the quarantine flag before first launch

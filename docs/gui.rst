@@ -322,7 +322,10 @@ otherwise), **Verify**, **About**, **Help**, **Settings**,
 **Exit**. Mint, Open Clone, Certificate and Verify are described in
 their own sections below (and "Generating a certificate" in
 :doc:`locked-clones` for Certificate); About shows pblearn's
-version, credits and license; Help opens this publicly hosted
+version, credits and license, plus the conda environment this
+process is running in (name and full path), or "Not running inside
+a conda environment" otherwise -- see :ref:`conda-env-info` in
+:doc:`installation` for why you'd need that; Help opens this publicly hosted
 documentation site (``https://jwblin.github.io/pblearn/``) in your
 default browser — needs internet access, since nothing is bundled
 or built locally for this; if it can't be reached, a dialog says so

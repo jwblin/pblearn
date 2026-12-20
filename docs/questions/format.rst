@@ -212,6 +212,32 @@ Question types
    **no attempt is recorded** — a missing JDK is an environment
    problem, not a wrong answer.
 
+   ``language: python`` (the default) questions get one more check,
+   the same "environment problem, not a wrong answer" treatment:
+   before a student's submission is even run, pblearn statically
+   scans the question's own ``solution`` block for ``import``
+   statements and checks whether each one is actually importable in
+   the interpreter that grades this question. If one isn't, **no
+   attempt is recorded**, and the message says the pblearn conda
+   environment is missing that package and to add it with ``conda
+   install``/``pip install`` — see :ref:`conda-env-info` in
+   :doc:`../installation` for how to find that environment's own name
+   and location. This only ever inspects ``solution``, since that's
+   the question author's own reference code, not anything the
+   student submitted.
+
+   Separately, if the *student's own* submission fails because of an
+   unresolvable import (rather than the reference solution), the
+   attempt is still graded the ordinary wrong way — a package that's
+   genuinely missing from this environment and a name the student
+   simply made up produce the exact same error, and pblearn has no
+   way to tell those apart. The feedback does get one extra, fixed
+   sentence added either way ("Your answer is trying to use a module
+   that is not installed."), shown regardless of :ref:`practice mode
+   <practice-mode>`, since naming *that* an import failed isn't a
+   hint about the solution — it's exactly what the student's own
+   ``import`` line already said.
+
    *Which* interpreter/compiler actually grades a question (and what
    it can additionally import beyond its own standard library) is
    configurable, and differs between a packaged binary and running

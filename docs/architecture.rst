@@ -134,11 +134,12 @@ please preserve them when changing the code.
      rc  <-----------|                        ^-------  gui/
      grading  <-----------------------------|
      store  <----------------------------------------  cli, gui/
+     condaenv  <--------------------------------------  cli, gui/
 
-  ``question.py``, ``rc.py`` and ``grading.py`` do not import any other
-  ``pblearn`` module. ``cli.py`` is the only module that imports
-  :mod:`argparse` or reads ``sys.argv``; nothing below it knows it is being
-  driven by a command line, or (for ``gui/``) a desktop window — see
+  ``question.py``, ``rc.py``, ``grading.py`` and ``condaenv.py`` do not
+  import any other ``pblearn`` module. ``cli.py`` is the only module that
+  imports :mod:`argparse` or reads ``sys.argv``; nothing below it knows it
+  is being driven by a command line, or (for ``gui/``) a desktop window — see
   `GUI front end`_ above for its one narrow, deliberate exception to this.
 
   The locked-clone subsystem (:doc:`locked-clones`) is a mostly
