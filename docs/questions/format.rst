@@ -212,6 +212,22 @@ Question types
    **no attempt is recorded** — a missing JDK is an environment
    problem, not a wrong answer.
 
+   There is **no equivalent check for a missing third-party Java
+   library** (a ``.jar``, or compiled ``.class`` files, that a
+   question's own code needs beyond the JDK's own standard library)
+   — only the JDK itself is checked for, the way described just
+   above. If a ``language: java`` question needs something like
+   that, it must already be on the classpath via
+   ``grading.java.extra_path`` in ``.pblearnrc`` (a directory of
+   ``.jar``/``.class`` files — see :ref:`grading-toolchain` in
+   :doc:`../installation` for the exact setting) *before* anyone ever
+   attempts the question; if it genuinely isn't there, the compiler
+   or the JVM reports it the ordinary way (a compile error naming
+   the missing class, or a runtime ``ClassNotFoundException``),
+   graded exactly like any other bug in the submission — with no
+   special message pointing out that it's a missing dependency
+   rather than a real mistake, unlike the ``python`` case below.
+
    ``language: python`` (the default) questions get one more check,
    the same "environment problem, not a wrong answer" treatment:
    before a student's submission is even run, pblearn statically
