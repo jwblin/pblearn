@@ -1684,6 +1684,48 @@
   var typeMixCancelRowBtn = document.getElementById("typeMixCancelRowBtn");
   var typeMixSettingsError = document.getElementById("typeMixSettingsError");
 
+  // Each [info icon button id, its collapsible .modal-note id] pair --
+  // see wireInfoToggles()/collapseInfoNotes() below.
+  var INFO_TOGGLES = [
+    ["practiceModeInfoBtn", "practiceModeNote"],
+    ["mcRandomizeInfoBtn", "mcRandomizeNote"],
+    ["codeSettingsInfoBtn", "codeSettingsNote"],
+    ["similarityInfoBtn", "similarityNote"],
+    ["typeMixInfoBtn", "typeMixNote"],
+  ];
+
+  function wireInfoToggles() {
+    /* Each small "i" icon toggles its own note's `hidden` attribute
+       in place -- not a floating popover -- so revealed text simply
+       pushes later content down rather than risking being clipped by
+       this modal's own scrollable edges. A plain <button> gets
+       keyboard activation (Enter/Space) for free, so this needs no
+       separate accessibility work. */
+    INFO_TOGGLES.forEach(function (pair) {
+      var btn = document.getElementById(pair[0]);
+      var note = document.getElementById(pair[1]);
+
+      btn.addEventListener("click", function () {
+        var opening = note.hidden;
+        note.hidden = !opening;
+        btn.setAttribute("aria-expanded", opening ? "true" : "false");
+      });
+    });
+  }
+
+  function collapseInfoNotes() {
+    /* Every info note starts collapsed each time the modal opens --
+       matching every other per-field error/dirty reset already done
+       in openSettingsModal() below -- rather than remembering
+       whichever ones happened to be left open on a previous visit. */
+    INFO_TOGGLES.forEach(function (pair) {
+      document.getElementById(pair[1]).hidden = true;
+      document.getElementById(pair[0]).setAttribute("aria-expanded", "false");
+    });
+  }
+
+  wireInfoToggles();
+
   var pendingHomePath = null; // chosen via "Choose…", not yet switched to
   var stagedModulePaths = []; // mirrors the saved module.path list --
   // applied immediately on every add/remove, never staged (see
@@ -1811,6 +1853,7 @@
     setTypeMixSettingsDirty(false);
     closeCodeHandwrittenEditor();
     closeTypeMixEditor();
+    collapseInfoNotes();
     settingsModal.hidden = false;
     equalizeButtonWidths(practiceModeToggle); // only valid once visible
 

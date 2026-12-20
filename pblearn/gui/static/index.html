@@ -358,7 +358,16 @@
     </section>
 
     <section class="modal-section" id="practiceModeSection">
-      <h4>Mode</h4>
+      <h4>
+        Mode
+        <button
+          type="button"
+          class="info-icon-btn"
+          id="practiceModeInfoBtn"
+          aria-expanded="false"
+          aria-controls="practiceModeNote"
+          title="More info">&#9432;</button>
+      </h4>
       <div class="center-row">
         <div
           class="segmented compact"
@@ -385,7 +394,7 @@
           </button>
         </div>
       </div>
-      <p class="modal-note">
+      <p class="modal-note" id="practiceModeNote" hidden>
         Practice Mode makes every question in the plan available
         regardless of prerequisites, counts one correct answer as
         mastered for good, shows each question's solution right
@@ -416,12 +425,21 @@
     </section>
 
     <section class="modal-section" id="mcRandomizeSettingsSection">
-      <h4>Multiple-choice order</h4>
+      <h4>
+        Multiple-choice order
+        <button
+          type="button"
+          class="info-icon-btn"
+          id="mcRandomizeInfoBtn"
+          aria-expanded="false"
+          aria-controls="mcRandomizeNote"
+          title="More info">&#9432;</button>
+      </h4>
       <label class="settings-checkbox">
         <input type="checkbox" id="mcRandomizeCheckbox">
         Randomize an mc question's choice order every time it's shown
       </label>
-      <p class="modal-note mc-randomize-note">
+      <p class="modal-note mc-randomize-note" id="mcRandomizeNote" hidden>
         The correct choice's letter is recomputed to match, so
         grading still works -- only the display order changes, never
         the question file itself.
@@ -443,8 +461,17 @@
     </section>
 
     <section class="modal-section" id="codeSettingsSection">
-      <h4>Code questions</h4>
-      <p class="modal-note">
+      <h4>
+        Code questions
+        <button
+          type="button"
+          class="info-icon-btn"
+          id="codeSettingsInfoBtn"
+          aria-expanded="false"
+          aria-controls="codeSettingsNote"
+          title="More info">&#9432;</button>
+      </h4>
+      <p class="modal-note" id="codeSettingsNote" hidden>
         For a concept with "code" questions, require a photo of
         handwritten code instead of typed code for this many of
         them (or "all"). A question that teaches more than one
@@ -479,14 +506,15 @@
       </div>
       <p class="modal-error" id="codeSettingsError" hidden></p>
 
-      <p class="modal-note similarity-note">
-        How similar an edited code_handwritten submission must stay
-        to its own handwritten (OCR'd) original before it's graded at
-        all -- 0% accepts anything, including a submission rewritten
-        entirely in the editor.
-      </p>
       <label class="settings-checkbox">
         Minimum handwritten similarity (0-100%):
+        <button
+          type="button"
+          class="info-icon-btn"
+          id="similarityInfoBtn"
+          aria-expanded="false"
+          aria-controls="similarityNote"
+          title="More info">&#9432;</button>
         <input
           type="number"
           id="minSimilarityInput"
@@ -494,12 +522,27 @@
           max="100"
           step="1">
       </label>
+      <p class="modal-note similarity-note" id="similarityNote" hidden>
+        How similar an edited code_handwritten submission must stay
+        to its own handwritten (OCR'd) original before it's graded at
+        all -- 0% accepts anything, including a submission rewritten
+        entirely in the editor.
+      </p>
       <p class="modal-error" id="minSimilaritySettingsError" hidden></p>
     </section>
 
     <section class="modal-section" id="typeMixSettingsSection">
-      <h4>Question type mix</h4>
-      <p class="modal-note">
+      <h4>
+        Question type mix
+        <button
+          type="button"
+          class="info-icon-btn"
+          id="typeMixInfoBtn"
+          aria-expanded="false"
+          aria-controls="typeMixNote"
+          title="More info">&#9432;</button>
+      </h4>
+      <p class="modal-note" id="typeMixNote" hidden>
         For a concept with more than one question type, bias which
         ones fill its pool toward these relative weights (they needn't
         sum to 100). Based on each question's own authored type, not

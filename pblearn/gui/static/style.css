@@ -622,12 +622,46 @@ button.rail-item:hover {
   padding-top: 16px;
 }
 .modal-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 8px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
+}
+/* The small circled-"i" info icon that collapses a section's (or,
+   for "Minimum handwritten similarity", a single setting's) static
+   descriptive .modal-note behind a click, instead of always showing
+   it -- see app.js's wireInfoToggles(). Deliberately not a floating
+   popover: it toggles the note's own `hidden` attribute in place
+   (the same mechanism #codeHandwrittenEditor/#typeMixEditor already
+   use), so revealed text just pushes later content down rather than
+   needing to worry about being clipped by this modal's own
+   scrollable edges the way an absolutely-positioned tooltip would.
+   `text-transform: none`/`letter-spacing: normal` undo the
+   uppercase/tracking .modal-section h4 sets on its own text, which
+   would otherwise stretch and mis-align the icon glyph too. */
+.info-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 1;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+}
+.info-icon-btn:hover, .info-icon-btn[aria-expanded="true"] {
+  color: var(--accent);
 }
 .modal-error { color: var(--error); font-size: 12px; margin: 6px 0 0; }
 .modal-note {
