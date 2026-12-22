@@ -35,6 +35,92 @@ MINIFORGE_BASE_URL = (
     "https://github.com/conda-forge/miniforge/releases/latest/download/"
 )
 
+# Deliberately conservative, cross-platform, not tuned to the edge of
+# the real number: a complete fresh install (Miniforge's own base
+# conda, environment.yml's pinned conda-forge packages, the
+# pip-installed webview stack, the OCR stack, and pblearn itself)
+# measured ~5.6GB total end to end on a real Linux install -- the
+# worst-case platform, since only Linux needs pywebview[qt]'s own
+# bundled Chromium-based WebEngine (measured directly, ~478MB on its
+# own) rather than delegating to an OS-provided webview the way
+# Windows/macOS do. paddleocr/paddlepaddle alone measured ~790MB (see
+# wiki/decisions/ocr-package-investigation.md). Rounded up from that
+# real ~5.6GB total, not shaved close to it.
+_ESTIMATED_INSTALL_BYTES = 6 * 1024**3
+
+# How much *additional* free space this installer insists stays
+# available after a successful install, on top of the install's own
+# footprint -- requested directly: leaving a user's disk with only a
+# few MB free right after installing is a bad experience this
+# installer shouldn't set someone up for, even though it isn't
+# itself the direct cause of whatever fills the rest of the disk
+# later.
+_MIN_FREE_AFTER_INSTALL_BYTES = 3 * 1024**3
+
+
+class InsufficientDiskSpaceError(Exception):
+    """Raised by :func:`check_disk_space` when the target drive
+    doesn't have enough free space for a safe install. Caught the
+    same generic way every other ``run_install()`` failure already
+    is (:func:`.ui.run_installer_ui`'s own ``except Exception``), so
+    this needs no special handling of its own to reach the user.
+    """
+
+    pass
+
+
+def _existing_ancestor(path):
+    """The nearest existing directory on ``path``'s own chain of
+    parents. :func:`shutil.disk_usage` needs a path that actually
+    exists, but the real install target (a not-yet-created
+    ``~/.pblearn/conda``, or a brand-new named environment under a
+    reused conda) often doesn't yet -- the drive it would live on is
+    the same either way, so checking the nearest real ancestor
+    directory gives the same answer.
+    """
+    path = os.path.abspath(path)
+
+    while not os.path.isdir(path):
+        parent = os.path.dirname(path)
+        if parent == path:
+            # The filesystem root itself always exists -- this is
+            # here only so a surprising path can never loop forever,
+            # not because real callers are expected to reach it.
+            return path
+        path = parent
+
+    return path
+
+
+def check_disk_space(root):
+    """Raises InsufficientDiskSpaceError if the drive ``root`` would
+    live on doesn't have enough free space to both complete the
+    install and leave a reasonable amount left over afterward -- see
+    ``_ESTIMATED_INSTALL_BYTES``/``_MIN_FREE_AFTER_INSTALL_BYTES`` for
+    where both numbers come from.
+
+    Checked once, upfront, in :func:`run_install`, before any
+    download or install step has touched anything -- failing here
+    never leaves a half-finished environment behind the way failing
+    partway through a conda solve or a ``pip install`` could.
+    """
+    free = shutil.disk_usage(_existing_ancestor(root)).free
+    needed = _ESTIMATED_INSTALL_BYTES + _MIN_FREE_AFTER_INSTALL_BYTES
+
+    if free < needed:
+        raise InsufficientDiskSpaceError(
+            "Not enough free disk space to install pblearn safely: "
+            "this needs roughly %.1fGB for the install itself, plus "
+            "%.1fGB free afterward, but only %.1fGB is currently "
+            "available at %s. Free up some space and try again."
+            % (
+                _ESTIMATED_INSTALL_BYTES / 1024**3,
+                _MIN_FREE_AFTER_INSTALL_BYTES / 1024**3,
+                free / 1024**3,
+                root,
+            )
+        )
+
 
 def download_miniforge(dest_dir, on_progress):
     """Download this machine's Miniforge installer into ``dest_dir``,
@@ -671,8 +757,25 @@ def run_install(
     wasteful or confusing. Only a first-ever run on this machine goes
     through the reuse-existing-conda-or-install-isolated decision
     (see :func:`_create_environment_reusing_or_isolated`).
+
+    Disk space is checked first, before any of that -- against
+    whichever root the rest of this function would actually pick
+    (the existing record's own root; otherwise whatever
+    :func:`.common.find_existing_conda` would reuse, or
+    :func:`.common.isolated_conda_prefix` as the fallback it would
+    fall back to), computed the same side-effect-free way
+    :func:`_create_environment_reusing_or_isolated` itself decides,
+    without yet acting on it.
     """
     existing_record = read_install_record()
+
+    if existing_record is not None:
+        root = existing_record[0]
+    else:
+        root = find_existing_conda() or isolated_conda_prefix()
+
+    on_line("Checking available disk space...")
+    check_disk_space(root)
 
     if existing_record is not None:
         root, env_name = existing_record
