@@ -30,6 +30,17 @@ confirmed directly against a real conda installation. See `Which
 interpreter/compiler grades a question`_ below for exactly how this
 fits into that precedence.
 
+Before downloading or installing anything, the installer checks that
+the drive it would install onto actually has enough free space —
+roughly 6GB for the install itself (the largest single pieces are
+the OCR packages, ``paddleocr``/``paddlepaddle`` at ~790MB, and, on
+Linux specifically, the GUI's own bundled web-rendering engine) plus
+a 3GB cushion left over afterward. If there isn't enough, it stops
+immediately with a clear message naming how much is needed and how
+much is actually available, rather than starting a multi-gigabyte
+download and failing partway through with a half-finished
+environment left behind.
+
 **Running from source** ("unfrozen") means cloning the repository and
 running ``python3 -m pblearn`` yourself, as :doc:`quickstart`
 describes — you supply the Python interpreter (and whatever it has
