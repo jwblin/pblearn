@@ -402,10 +402,38 @@ def pip_install_ocr_stack(root, env_name, on_line):
     failed solve), so pip is the only option, and it must run after
     the conda environment is fully solved and created, same as the
     webview stack.
+
+    ``paddlepaddle`` is pinned to an *exact* version, not left to
+    pick whatever's newest -- confirmed directly as a real,
+    version-sensitive dependency, not a defensive guess: a real
+    install some time after this project's own original OCR
+    investigation (which tested against ``paddlepaddle`` 3.0.0)
+    picked up 3.3.1 instead, with real, different behavior under the
+    same ``pblearn/gui/ocr.py`` code -- 3.3.1 needs
+    ``enable_mkldnn=False`` to avoid a real crash during text
+    detection (a genuine gap in that release's oneDNN/PIR operator
+    support), but setting that same flag against the *older* 3.0.0
+    (still installed in this project's own dev environment) causes a
+    different, worse failure: a hard process exit with no Python
+    traceback at all, confirmed directly, not merely suspected.
+    ``ocr.py``'s own ``_get_ocr_engine()`` already checks
+    ``paddle.__version__`` at runtime and only applies that flag for
+    the 3.3.x series it was actually verified against, so this pin
+    isn't the only thing standing between a real install and that
+    crash -- but it's still what keeps a real install matching
+    exactly the version combination that check, and the OCR results
+    themselves, were verified against, the same reasoning
+    ``ocr.py``'s own ``_OCR_VERSION`` pin already uses. ``paddleocr``
+    is pinned alongside it for the same reason -- compatibility
+    between the two isn't guaranteed across arbitrary version
+    combinations either, and this exact pair is what was actually
+    tested. Re-check both pins together, and the version check in
+    ``ocr.py``, whenever either package gets a newer public release
+    -- don't carry any of it forward from memory.
     """
     _run_streaming(
         [env_python(root, env_name), "-m", "pip", "install"]
-        + ["paddlepaddle", "paddleocr"],
+        + ["paddlepaddle==3.3.1", "paddleocr==3.8.0"],
         on_line,
     )
 
