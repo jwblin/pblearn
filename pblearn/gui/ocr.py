@@ -42,6 +42,20 @@ _MAX_LONG_SIDE = 2000
 # from memory (see wiki/decisions/ocr-package-investigation.md).
 _OCR_VERSION = "PP-OCRv4"
 
+# Which paddlepaddle release(s) need the ``enable_mkldnn=False``
+# workaround in _get_ocr_engine() -- confirmed directly that 3.3.1
+# (what packaging/conda_dist/installer/install.py's own
+# pip_install_ocr_stack() now pins real installs to) needs it, and
+# that the older 3.0.0 (this project's original development/test
+# environment, which has no 3.3.1 wheel available at all for its
+# Python 3.8) does NOT -- passing the flag there instead crashes the
+# whole process outright, no exception to catch. A version-string
+# prefix, not an exact-match set, so any future 3.3.x point release
+# keeps getting the same treatment without needing this updated too;
+# re-check this whenever paddlepaddle is upgraded, same as
+# _OCR_VERSION.
+_NEEDS_MKLDNN_WORKAROUND_PREFIX = "3.3"
+
 # Lazily constructed, cached module-level singleton -- building a
 # PaddleOCR instance loads its detection/recognition models from
 # disk, confirmed directly to take several seconds even for the
@@ -100,19 +114,56 @@ def _get_ocr_engine():
     could plausibly help with photos taken at an angle (untested
     here, a reasonable future improvement, not something to guess at
     silently).
+
+    ``enable_mkldnn=False`` is passed, but only for paddlepaddle
+    3.3.x specifically (see ``_NEEDS_MKLDNN_WORKAROUND_PREFIX``) --
+    confirmed directly as a real fix for a real crash on that series,
+    not a defensive guess: left at its own default (enabled), a real
+    handwritten-code photo's text *detection* step raised
+    ``NotImplementedError: (Unimplemented)
+    ConvertPirAttribute2RuntimeAttribute not support
+    [pir::ArrayAttribute<pir::DoubleAttribute>]`` from inside
+    paddlepaddle 3.3.1's own oneDNN-accelerated execution path -- a
+    real gap in that release's PIR/oneDNN operator support, not
+    anything pblearn's own code does (synthetic test images never
+    hit this; only a genuine photo did). Confirmed directly, just as
+    importantly, that this same flag is *not* safe to apply
+    unconditionally: against the *older* paddlepaddle 3.0.0 (which
+    never needed it -- this project's whole original OCR
+    investigation ran against exactly that version with no issue),
+    passing ``enable_mkldnn=False`` instead causes a hard process
+    exit with no Python traceback at all ("Intel MKL function load
+    error: cpu specific dynamic library is not loaded."), not merely
+    a worse error -- something no ``try``/``except`` here could ever
+    catch. ``packaging/conda_dist/installer/install.py``'s own
+    ``pip_install_ocr_stack()`` pins real installs to exactly 3.3.1
+    for this reason, but this version check stays anyway, as real
+    defense-in-depth -- a dev environment (or any future deviation
+    from that pin) can still end up with a different version, and
+    this must never silently reintroduce whichever failure mode that
+    version doesn't need. Re-check both this condition and the pin
+    together whenever paddlepaddle is upgraded -- don't carry either
+    forward from memory.
     """
     global _ocr_engine
 
     if _ocr_engine is None:
         from paddleocr import PaddleOCR
 
-        _ocr_engine = PaddleOCR(
-            lang="en",
-            ocr_version=_OCR_VERSION,
-            use_doc_orientation_classify=False,
-            use_doc_unwarping=False,
-            use_textline_orientation=False,
-        )
+        kwargs = {
+            "lang": "en",
+            "ocr_version": _OCR_VERSION,
+            "use_doc_orientation_classify": False,
+            "use_doc_unwarping": False,
+            "use_textline_orientation": False,
+        }
+
+        import paddle
+
+        if paddle.__version__.startswith(_NEEDS_MKLDNN_WORKAROUND_PREFIX):
+            kwargs["enable_mkldnn"] = False
+
+        _ocr_engine = PaddleOCR(**kwargs)
 
     return _ocr_engine
 
