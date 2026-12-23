@@ -9,12 +9,57 @@ mockup and this slice's scope.
 """
 
 import argparse
+import ctypes
 import functools
 import http.server
 import os
 import pathlib
 import sys
 import threading
+
+if sys.platform.startswith("linux"):
+    # Must run before `import webview` below -- a real, confirmed
+    # fix for a real bug, not a defensive guess. On Linux, pywebview
+    # uses PyQt6-WebEngine (see pip_install_webview_stack() in
+    # packaging/conda_dist/installer/install.py); its own Qt6
+    # libraries resolve their *own* dependency on `libharfbuzz.so.0`
+    # to Ubuntu's *system* copy (confirmed directly: a real Ubuntu
+    # 22.04 ships harfbuzz 2.7.4, which this environment's own
+    # conda-forge harfbuzz -- 15.2.0 -- superseded specifically
+    # because the newer one exports `hb_ft_font_get_ft_face`, which
+    # 2.7.4 does not). Once Qt loads the system copy under that
+    # soname -- which happens automatically the moment a real window
+    # is created, well before any OCR call -- any *later* code in the
+    # same process that also needs `libharfbuzz.so.0` (matplotlib's
+    # own `libraqm.so.0` dependency, pulled in as a surprising
+    # transitive import inside paddleocr's own package __init__, via
+    # paddlex's unrelated anomaly_detection submodule) reuses that
+    # same already-loaded, wrong copy instead of loading this
+    # environment's own -- confirmed directly, this is exactly what
+    # produced a real `OcrError` on every `code_handwritten` upload:
+    # "ImportError: ...libraqm.so.0: undefined symbol:
+    # hb_ft_font_get_ft_face". Explicitly loading this environment's
+    # own harfbuzz first, with `RTLD_GLOBAL` so its symbols are
+    # registered process-wide (not just for this one ctypes handle),
+    # makes Qt's own later resolution reuse *this* correct copy
+    # instead -- confirmed directly to fix the exact failure, via a
+    # real pywebview/Qt window calling the real OCR code path.
+    # `LD_PRELOAD` was tried first and rejected: it's inherited by
+    # Qt WebEngine's own child renderer process too, which needs its
+    # *own* different, self-consistent bundled library set (breaking
+    # that process instead, confirmed directly) -- this ctypes-based
+    # preload only affects this one process, never propagating to
+    # any child process the way an environment variable would.
+    # Windows (WebView2) and macOS (WKWebView) need no such fix --
+    # neither bundles its own Chromium/harfbuzz the way
+    # PyQt6-WebEngine does, so this conflict can't occur there.
+    try:
+        ctypes.CDLL(
+            os.path.join(sys.prefix, "lib", "libharfbuzz.so.0"),
+            mode=ctypes.RTLD_GLOBAL,
+        )
+    except OSError:
+        pass
 
 import webview
 

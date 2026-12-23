@@ -45,7 +45,28 @@ channels:
 dependencies:
   - python=3.11
   - numpy
-  - matplotlib
+  # matplotlib-base, not bare `matplotlib` -- confirmed directly as a
+  # real, reproducible bug on a genuinely fresh Linux install: the
+  # bare `matplotlib` metapackage's own conda-forge recipe pulls in
+  # an entire PySide6/qt6-main Qt6 stack as its own optional
+  # interactive-backend dependency (confirmed directly from a real
+  # install's own package plan: pyside6/qt6-main appeared as new
+  # packages purely because of this one spec), which conflicts with
+  # the separate, intentional PyQt6/PyQt6-WebEngine stack
+  # pip_install_webview_stack() installs for pywebview's own Linux
+  # backend -- two different Qt6 builds' own bundled harfbuzz ended
+  # up loaded into the same process, breaking matplotlib's own
+  # ft2font C extension with "undefined symbol:
+  # hb_ft_font_get_ft_face" the moment anything (here, paddleocr's
+  # own transitive import chain) imported matplotlib.pyplot while a
+  # real pywebview window was already open. matplotlib-base provides
+  # the exact same API (pyplot included) minus any GUI-toolkit
+  # backend -- nothing in pblearn or a real student's own code needs
+  # an *interactive* matplotlib window here; grading.py already runs
+  # student code with MPLBACKEND=Agg regardless. See
+  # wiki/decisions/conda-distribution.md for the full real-install
+  # writeup this was found from.
+  - matplotlib-base
   - pandas
   - scikit-learn
   - sympy=1.14
