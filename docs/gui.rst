@@ -448,6 +448,17 @@ shown at all once already inside a locked clone — a clone can't open
 another one, or go back to an ordinary session, without exiting
 pblearn and reopening it fresh.
 
+Once inside a locked clone, two other things change alongside Mint
+and Open Clone: the Plan pane's "Change plan…" (and the divider next
+to it — see :ref:`gui-plan-pane-buttons`) disappears too, since a
+clone can't switch to a different plan, and a "Certificate" button
+appears on the rail in their place — see "Generating a certificate"
+in :doc:`locked-clones` for what it does (hidden instead of shown for
+a ``--no-password`` clone, which has no certificate to generate).
+Everything else — Verify, About, Help, Settings, Exit, and every
+other Plan pane button — stays exactly as it is in an ordinary
+session.
+
 .. _gui-verifying-a-certificate:
 
 Verifying a certificate
