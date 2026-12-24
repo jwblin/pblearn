@@ -138,55 +138,64 @@ The Plan pane shows your plan as a tree of **concepts**, with the
 questions for each concept nested underneath it. The tree starts
 fully collapsed every time a plan is first shown (a new goal added,
 or the app just launched); click the small arrow to the left of a
-concept's name to open or close it, or use "Expand all"/"Collapse
-all" in the pane header to do the same for every concept at once. A
-concept you've opened or closed by hand stays open — and visible,
-automatically opening whichever concepts now sit above it, since
-"End at top"/"Start at top" below reorganizes the tree into genuinely
-different ancestors each way — across any refresh, until you change
-it again or click "Collapse all", and "Collapse all" itself stays in
-effect across a refresh too.
+concept's name to open or close it, or use the expand/collapse button
+in the pane header to do the same for every concept at once (hover
+over it for its tooltip, which reads "Expand all" or "Collapse all"
+depending on which it will do next). A concept you've opened or
+closed by hand stays open — and visible, automatically opening
+whichever concepts now sit above it, since the direction toggle below
+reorganizes the tree into genuinely different ancestors each way —
+across any refresh, until you change it again or collapse everything,
+and a full collapse itself stays in effect across a refresh too.
 
 By default the tree is rooted at your goal: it sits at the top with
 no indent, and each prerequisite is nested one level deeper the more
 basic it is, ending with the most foundational concept furthest down
-and most indented. The "End at top" / "Start at top" selector in the
-pane header flips this: "Start at top" re-roots the same tree at its
-most basic concept instead — the same indentation convention, just
-upside down, with the most foundational concept at the top, flush
-left, and each more advanced concept nested deeper below it. This is
-the same shape as a curriculum's own concept-tree outline, read top
-to bottom in the order you'd actually learn it, rather than
-backwards from the goal. A concept that feeds more than one later
-concept is shown in full the first time and as a short "(shown
-above)" line everywhere else, the same convention already used for a
-concept reached twice on the goal-rooted side. Click a "(shown
-above)" line to jump straight to where it's actually shown — the
-tree starts fully collapsed, so that real occurrence can be several
-levels deep under an unrelated-looking branch with nothing nearby to
-click otherwise. Switching back to "End at top" returns to the
-default.
+and most indented. The direction button in the pane header (hover for
+"End at top (click to flip)" or "Start at top (click to flip)") flips
+this: clicking it re-roots the same tree at its most basic concept
+instead — the same indentation convention, just upside down, with the
+most foundational concept at the top, flush left, and each more
+advanced concept nested deeper below it. This is the same shape as a
+curriculum's own concept-tree outline, read top to bottom in the
+order you'd actually learn it, rather than backwards from the goal. A
+concept that feeds more than one later concept is shown in full the
+first time and as a short "(shown above)" line everywhere else, the
+same convention already used for a concept reached twice on the
+goal-rooted side. Click a "(shown above)" line to jump straight to
+where it's actually shown — the tree starts fully collapsed, so that
+real occurrence can be several levels deep under an unrelated-looking
+branch with nothing nearby to click otherwise. Clicking the direction
+button again returns to the default.
 
-The "Jump to ⌖" button right before "Jump to concept…" is "Jump to
-current question" — since the tree no longer opens there
+The crosshair-icon button right before the "Concept…" search box is
+"Jump to current question" — since the tree no longer opens there
 automatically, this is the one-click way back to it: it opens the
 current question's concept and every concept above it, and scrolls
 to and briefly highlights the question's own row specifically. It's
 greyed out whenever there's no current question to jump to (for
 example, no goals set yet).
 
-Type a concept's name into the "Jump to concept…" box in the pane
-header (or pick one from its suggestions) and press Enter, or click
-the arrow button beside it, to find that concept wherever it sits in
-the tree: it opens (showing its own questions), every concept above
-it opens too, and it's scrolled to the top of the pane and briefly
-highlighted so it's easy to spot. The suggestions only ever list
-concepts that are actually in your current plan — an unrecognized
-name shows an inline error instead. Either jump's own expand sticks
-around just like opening a concept by hand would — it survives
-picking a different question to work on next, and is only cleared
-by "Collapse all" — only the scroll-to and brief highlight are
-one-time.
+Type a concept's name into the "Concept…" box in the pane header (or
+pick one from its suggestions) and press Enter, or click the
+magnifying-glass icon inside the box itself, to find that concept
+wherever it sits in the tree: it opens (showing its own questions),
+every concept above it opens too, and it's scrolled to the top of the
+pane and briefly highlighted so it's easy to spot. The suggestions
+only ever list concepts that are actually in your current plan — an
+unrecognized name shows an inline error instead. Either jump's own
+expand sticks around just like opening a concept by hand would — it
+survives picking a different question to work on next, and is only
+cleared by a full collapse — only the scroll-to and brief highlight
+are one-time.
+
+The pane header is grouped by *scope*, left to right: "Change
+plan…" sits alone at the far left, behind its own thin divider, since
+it's the one button here that switches to a different plan entirely;
+everything after that divider — expand/collapse, the direction
+toggle, jump-to-current, and the concept search — acts on the plan
+already open. Every one of these buttons is icon-only, with a
+tooltip that appears on hover explaining what it does.
 
 Every row has a small mark on its left showing progress, in the same
 mastered/awaiting-review/neither sense used throughout pblearn
