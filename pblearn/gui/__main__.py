@@ -156,6 +156,76 @@ def _confirm_exit(api):
     )
 
 
+def _set_windows_titlebar_color(window):
+    """``window.events.shown`` handler, Windows only: colors the
+    native title bar a light gray, matching Linux's own native look.
+
+    Reported directly: a real user noticed Windows' title bar reads
+    as plain white, giving no visible boundary between it and
+    pblearn's own near-white content -- unlike Ubuntu, where it
+    already renders in the desktop theme's own light gray (nothing
+    pblearn sets there either; that's just Linux's own native look).
+    macOS needs no fix: confirmed directly from pywebview 6.2.1's own
+    installed ``platforms/cocoa.py``, its Cocoa backend already colors
+    the title bar with ``NSColor.windowBackgroundColor()`` (a light
+    gray in Light Mode) whenever a window isn't ``frameless`` --
+    pblearn's isn't, so this already happens for free. Windows is the
+    one platform left uncovered: pywebview's own ``platforms/
+    winforms.py`` only ever calls ``DwmSetWindowAttribute`` to toggle
+    the dark/light *theme* (attributes 20 and 38,
+    ``update_title_bar_theme()``), never to set an explicit color, so
+    Windows' own default (plain white in Light Mode) is what shows
+    through untouched.
+
+    ``#E1E4EA`` is this project's own existing ``--border`` CSS token
+    (``style.css``) -- reused here, not a new color invented just for
+    this, so the title bar reads as one more extension of the app's
+    already-established palette rather than something bolted on.
+
+    ``DWMWA_CAPTION_COLOR`` (attribute 35) is the only public,
+    documented Win32 API for this, and it is Windows 11 (build 22000)
+    *only* -- there is no supported way to recolor a native title bar
+    on Windows 10 at all. The call there returns a failure HRESULT
+    rather than raising, so this silently does nothing on an
+    unsupported system instead of guessing at a workaround: a plain
+    white title bar on Windows 10 stays exactly as it already is, not
+    worse.
+
+    Bound to ``events.shown``, not run right after ``create_window()``
+    returns: ``window.native`` (the real ``System.Windows.Forms.Form``
+    -- confirmed from pywebview's own ``winforms.py``) only has a
+    realized native ``Handle`` once the window has actually been
+    shown, not merely constructed. The ``window`` parameter name
+    itself (not ``api``/``_window``) is what makes pywebview's own
+    ``Event.set()`` pass the real window object in automatically --
+    confirmed directly from its installed ``event.py`` -- no
+    ``functools.partial`` binding needed the way ``events.closing``
+    (above) needs for ``api``.
+
+    Not confirmed on a real Windows machine -- written from
+    pywebview's own installed source and Win32 API documentation, not
+    hands-on testing (this sandbox has no Windows access); please
+    confirm this actually looks right the next time pblearn runs for
+    real on Windows.
+    """
+    if sys.platform != "win32":
+        return
+
+    try:
+        hwnd = window.native.Handle.ToInt32()
+        dwmwa_caption_color = 35
+        # COLORREF is 0x00BBGGRR, not the usual 0xRRGGBB.
+        colorref = ctypes.c_int(0x00EAE4E1)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            hwnd,
+            dwmwa_caption_color,
+            ctypes.byref(colorref),
+            ctypes.sizeof(colorref),
+        )
+    except Exception:
+        pass
+
+
 def main(argv=None):
     """Parse ``--home``, load the real Store/Library, and run the
     window.
@@ -214,6 +284,7 @@ def main(argv=None):
         height=640,
     )
     api._window.events.closing += functools.partial(_confirm_exit, api)
+    api._window.events.shown += _set_windows_titlebar_color
     webview.start(debug=a.debug and not locked)
 
     # os._exit(0), not server.shutdown() + a normal return: the exact

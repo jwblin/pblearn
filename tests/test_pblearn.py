@@ -1,4 +1,5 @@
 import base64
+import ctypes
 import glob
 import json
 import os
@@ -6,7 +7,7 @@ import random
 import tempfile
 import unittest
 from argparse import Namespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pblearn
 from pblearn.cli import list_modules, list_questions, main
@@ -26,7 +27,7 @@ from pblearn.graph import (
     render_tree,
     summarize_by_concepts,
 )
-from pblearn.gui.__main__ import _confirm_exit
+from pblearn.gui.__main__ import _confirm_exit, _set_windows_titlebar_color
 from pblearn.gui.bridge import _ABOUT_DIR, Api, LockedError
 from pblearn.gui.ocr import DEFAULT_MIN_SIMILARITY, OcrError, ocr_image
 from pblearn.library import (
@@ -7468,6 +7469,123 @@ class T(unittest.TestCase):
 
         with patch("sys.platform", "linux"):
             self.assertTrue(_confirm_exit(api))
+
+    def test_titlebar_color_noop_on_macos(self):
+        """_set_windows_titlebar_color never touches window.native at
+        all on macOS -- pywebview's own Cocoa backend already colors
+        the title bar itself (confirmed directly from its installed
+        source), so this function exists only to cover Windows. A
+        window whose .native raises proves it's genuinely never
+        accessed, not just harmlessly accessed and ignored.
+        """
+
+        class _ExplodingWindow:
+            """Fails the test if .native is ever accessed on a
+            non-Windows platform.
+            """
+
+            @property
+            def native(self):
+                """Fail -- must not be read on a non-Windows platform."""
+                raise AssertionError(
+                    "window.native must not be touched on a "
+                    "non-Windows platform"
+                )
+
+        with patch("sys.platform", "darwin"):
+            _set_windows_titlebar_color(_ExplodingWindow())  # must not raise
+
+    def test_titlebar_color_noop_on_linux(self):
+        """Same as the macOS case -- Linux's own native title bar
+        already renders in the desktop theme's own light gray with
+        nothing pblearn sets either.
+        """
+
+        class _ExplodingWindow:
+            """Fails the test if .native is ever accessed on a
+            non-Windows platform.
+            """
+
+            @property
+            def native(self):
+                """Fail -- must not be read on a non-Windows platform."""
+                raise AssertionError(
+                    "window.native must not be touched on a "
+                    "non-Windows platform"
+                )
+
+        with patch("sys.platform", "linux"):
+            _set_windows_titlebar_color(_ExplodingWindow())  # must not raise
+
+    def test_titlebar_color_calls_dwm_api_on_windows(self):
+        """On win32, calls DwmSetWindowAttribute with the real window
+        handle, DWMWA_CAPTION_COLOR (35), and this project's own
+        --border color translated to a COLORREF (0x00BBGGRR, not the
+        usual 0xRRGGBB) -- this sandbox has no real ctypes.windll (it
+        only exists on an actual Windows Python build), so
+        pblearn.gui.__main__'s own `ctypes` reference is swapped for a
+        fake one that still uses the real c_int/byref/sizeof (so the
+        actual value written is genuinely checked, not just that some
+        call happened).
+        """
+
+        class _FakeHandle:
+            """A window handle that always reports the same int."""
+
+            def ToInt32(self):
+                """Return a fixed, recognizable handle value."""
+                return 12345
+
+        class _FakeNative:
+            """Mimics pywebview's own System.Windows.Forms.Form."""
+
+            Handle = _FakeHandle()
+
+        class _FakeWindow:
+            """A window whose .native is the fake Forms object above."""
+
+            native = _FakeNative()
+
+        fake_ctypes = MagicMock()
+        fake_ctypes.c_int = ctypes.c_int
+        fake_ctypes.sizeof = ctypes.sizeof
+        # The real byref() returns an opaque, hard-to-introspect
+        # ctypes proxy object; swapped for the identity function so
+        # the plain c_int instance itself reaches the assertions below.
+        fake_ctypes.byref = lambda x: x
+
+        with patch("sys.platform", "win32"), patch(
+            "pblearn.gui.__main__.ctypes", fake_ctypes
+        ):
+            _set_windows_titlebar_color(_FakeWindow())
+
+        dwm_call = fake_ctypes.windll.dwmapi.DwmSetWindowAttribute.call_args
+        hwnd, attribute, colorref, size = dwm_call.args
+        self.assertEqual(hwnd, 12345)
+        self.assertEqual(attribute, 35)
+        self.assertEqual(colorref.value, 0x00EAE4E1)
+        self.assertEqual(size, ctypes.sizeof(ctypes.c_int))
+
+    def test_titlebar_color_swallows_failure_on_windows(self):
+        """A DwmSetWindowAttribute call that fails outright (simulating
+        Windows 10, where DWMWA_CAPTION_COLOR doesn't exist -- the real
+        API returns a failure HRESULT there rather than raising, but
+        this must tolerate a raise too) is swallowed silently rather
+        than crashing the GUI's own startup sequence.
+        """
+
+        class _FakeWindow:
+            """A window whose .native raises -- stands in for any
+            native-interop failure, not just this one specific cause.
+            """
+
+            @property
+            def native(self):
+                """Simulate a native-interop failure."""
+                raise OSError("simulated native failure")
+
+        with patch("sys.platform", "win32"):
+            _set_windows_titlebar_color(_FakeWindow())  # must not raise
 
 
 class CloneTests(unittest.TestCase):
