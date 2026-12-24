@@ -172,14 +172,30 @@ button.rail-item:hover {
    clunky even with all four panes showing one simultaneously -- four
    independent, modest scrollbars in four separate boxes reads as
    normal, the 2x2 grid itself already visually separating them. */
-.pane::-webkit-scrollbar { width: 8px; }
-.pane::-webkit-scrollbar-track { background: transparent; }
-.pane::-webkit-scrollbar-thumb {
+/* .code-input (the Answer pane's own code textarea) gets this too,
+   not just .pane -- a long code attempt scrolls *inside* the
+   textarea itself (a <textarea>'s own value scrolls internally,
+   confirmed directly, never the outer pane), so .pane's own
+   ::-webkit-scrollbar rule alone never reaches it; without this it's
+   the one scrollbar left showing the plain browser default, visibly
+   inconsistent with every pane's own thin one right next to it. */
+.pane::-webkit-scrollbar, .code-input::-webkit-scrollbar { width: 8px; }
+.pane::-webkit-scrollbar-track, .code-input::-webkit-scrollbar-track {
+  background: transparent;
+}
+.pane::-webkit-scrollbar-thumb, .code-input::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 999px;
   border: 2px solid var(--panel);
 }
-.pane:hover::-webkit-scrollbar-thumb { background: var(--faint); }
+/* .code-input's own background is var(--bg), not var(--panel) like
+   .pane -- the thumb's border halo needs to match whichever one it's
+   actually sitting against, or it reads as a faint mismatched ring. */
+.code-input::-webkit-scrollbar-thumb { border-color: var(--bg); }
+.pane:hover::-webkit-scrollbar-thumb,
+.code-input:hover::-webkit-scrollbar-thumb {
+  background: var(--faint);
+}
 .pane-label {
   font-size: 11px;
   font-weight: 600;
@@ -204,11 +220,21 @@ button.rail-item:hover {
   background: var(--panel);
   padding: 20px 24px 14px;
 }
-.q-title { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
+/* Both margins that used to add to the gap below the title are
+   zeroed out here -- confirmed directly (measured, not guessed) that
+   .question-header's own 14px bottom padding is already the exact
+   same mechanism every other pane's header uses for this gap (Plan
+   and Feedback & Output both measured at 0px extra beyond it), so
+   .q-title's own margin-bottom (10px) and .q-prompt's inherited
+   browser-default top margin (~14px, from its own font-size) were
+   pure excess on top of that -- 38px measured total, vs. 14px
+   everywhere else. */
+.q-title { font-size: 17px; font-weight: 600; margin: 0; }
 .q-prompt {
   line-height: 1.6;
   color: var(--text);
   max-width: 56ch;
+  margin-top: 0;
 }
 .empty-state { color: var(--muted); line-height: 1.6; max-width: 56ch; }
 .q-prompt code {
