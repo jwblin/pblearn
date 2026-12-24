@@ -118,7 +118,8 @@ What the window shows
   ``code_handwritten`` questions, an "Upload handwritten" button
   replaces typing from scratch; see :ref:`handwritten-code`.
 * **Plan** — a drill-down concept tree, not a flat question list; see
-  "The Plan pane's concept tree" below. It can be collapsed to let
+  `The Plan pane's concept tree`_ below, and :ref:`gui-plan-pane-buttons`
+  for what each button in its header does. It can be collapsed to let
   the Question pane use the full width. "Change plan…" in its header
   opens the goal/plan dialog described next.
 * **Feedback & Output** — the result of your last submission, and
@@ -131,6 +132,62 @@ What the window shows
   nothing else available yet; your answer is left as you entered it,
   not reset.
 
+.. _gui-plan-pane-buttons:
+
+The Plan pane's buttons
+-------------------------
+
+.. image:: _static/plan-pane-header.png
+   :alt: The Plan pane's header, left to right: "Plan", then Change
+         plan, a divider, Expand/Collapse all, the direction toggle,
+         a second divider, Jump to current question, the Concept
+         search box, and Close.
+   :width: 500px
+
+Left to right, grouped by *scope*: "Change plan…" sits alone first,
+behind its own thin divider, since it's the only one of these that
+switches to a *different* plan; everything after that divider acts on
+the plan already open. Every button here is icon-only, with a
+tooltip that appears on hover naming what it does.
+
+|icon-change-plan| **Change plan…** opens the goal/plan dialog; see
+`Setting goals and plans`_ below.
+
+|icon-expand-collapse| **Expand/Collapse all** opens or closes every
+concept in the tree at once — see `The Plan pane's concept tree`_
+below for exactly how this interacts with a concept you've opened or
+closed by hand.
+
+|icon-direction| **Direction** flips which end of the tree sits at
+the top, your goal or your most foundational concept — see
+`The Plan pane's concept tree`_ below for what each ordering looks
+like.
+
+|icon-jump-current| **Jump to current question** opens and scrolls to
+whichever question you're currently working on. Greyed out whenever
+there's no current question to jump to.
+
+|icon-concept-search| **Concept search** finds a concept by name
+anywhere in the tree, with autocomplete suggestions as you type — see
+`The Plan pane's concept tree`_ below for the full behavior.
+
+|icon-close| **Close** collapses the whole Plan pane, letting the
+Question pane use the full width; a dashed "Show plan" button takes
+its place to bring it back.
+
+.. |icon-change-plan| image:: _static/plan-btn-change-plan.png
+   :width: 26px
+.. |icon-expand-collapse| image:: _static/plan-btn-expand-collapse.png
+   :width: 26px
+.. |icon-direction| image:: _static/plan-btn-direction.png
+   :width: 26px
+.. |icon-jump-current| image:: _static/plan-btn-jump-current.png
+   :width: 26px
+.. |icon-concept-search| image:: _static/plan-concept-search.png
+   :width: 68px
+.. |icon-close| image:: _static/plan-btn-close.png
+   :width: 26px
+
 The Plan pane's concept tree
 -----------------------------
 
@@ -138,66 +195,53 @@ The Plan pane shows your plan as a tree of **concepts**, with the
 questions for each concept nested underneath it. The tree starts
 fully collapsed every time a plan is first shown (a new goal added,
 or the app just launched); click the small arrow to the left of a
-concept's name to open or close it, or use the expand/collapse button
-in the pane header to do the same for every concept at once (hover
-over it for its tooltip, which reads "Expand all" or "Collapse all"
-depending on which it will do next). A concept you've opened or
-closed by hand stays open — and visible, automatically opening
-whichever concepts now sit above it, since the direction toggle below
-reorganizes the tree into genuinely different ancestors each way —
-across any refresh, until you change it again or collapse everything,
-and a full collapse itself stays in effect across a refresh too.
+concept's name to open or close it, or use Expand/Collapse all
+(:ref:`gui-plan-pane-buttons` above) to do the same for every concept
+at once. A concept you've opened or closed by hand stays open — and
+visible, automatically opening whichever concepts now sit above it,
+since the direction toggle reorganizes the tree into genuinely
+different ancestors each way — across any refresh, until you change
+it again or collapse everything, and a full collapse itself stays in
+effect across a refresh too.
 
 By default the tree is rooted at your goal: it sits at the top with
 no indent, and each prerequisite is nested one level deeper the more
 basic it is, ending with the most foundational concept furthest down
-and most indented. The direction button in the pane header (hover for
-"End at top (click to flip)" or "Start at top (click to flip)") flips
-this: clicking it re-roots the same tree at its most basic concept
-instead — the same indentation convention, just upside down, with the
-most foundational concept at the top, flush left, and each more
-advanced concept nested deeper below it. This is the same shape as a
-curriculum's own concept-tree outline, read top to bottom in the
-order you'd actually learn it, rather than backwards from the goal. A
-concept that feeds more than one later concept is shown in full the
-first time and as a short "(shown above)" line everywhere else, the
-same convention already used for a concept reached twice on the
-goal-rooted side. Click a "(shown above)" line to jump straight to
-where it's actually shown — the tree starts fully collapsed, so that
-real occurrence can be several levels deep under an unrelated-looking
-branch with nothing nearby to click otherwise. Clicking the direction
-button again returns to the default.
+and most indented. The direction button flips this: clicking it
+re-roots the same tree at its most basic concept instead — the same
+indentation convention, just upside down, with the most foundational
+concept at the top, flush left, and each more advanced concept nested
+deeper below it. This is the same shape as a curriculum's own
+concept-tree outline, read top to bottom in the order you'd actually
+learn it, rather than backwards from the goal. A concept that feeds
+more than one later concept is shown in full the first time and as a
+short "(shown above)" line everywhere else, the same convention
+already used for a concept reached twice on the goal-rooted side.
+Click a "(shown above)" line to jump straight to where it's actually
+shown — the tree starts fully collapsed, so that real occurrence can
+be several levels deep under an unrelated-looking branch with nothing
+nearby to click otherwise. Clicking the direction button again
+returns to the default.
 
-The crosshair-icon button right before the "Concept…" search box is
-"Jump to current question" — since the tree no longer opens there
+Jump to current question — since the tree no longer opens there
 automatically, this is the one-click way back to it: it opens the
-current question's concept and every concept above it, and scrolls
-to and briefly highlights the question's own row specifically. It's
-greyed out whenever there's no current question to jump to (for
-example, no goals set yet).
+current question's concept and every concept above it, and scrolls to
+and briefly highlights the question's own row specifically.
 
-Type a concept's name into the "Concept…" box in the pane header and
-press Enter, or click the magnifying-glass icon inside the box
-itself, to find that concept wherever it sits in the tree: it opens
-(showing its own questions), every concept above it opens too, and
-it's scrolled into view and briefly highlighted so it's easy to spot.
-A dropdown of matching suggestions appears as you type (every concept
-in your current plan if the box is empty) — use the ↑/↓ arrow keys to
-move through it, or click a suggestion directly, and either one jumps
+Type a concept's name into the Concept search box and press Enter, or
+click the magnifying-glass icon inside the box itself, to find that
+concept wherever it sits in the tree: it opens (showing its own
+questions), every concept above it opens too, and it's scrolled into
+view and briefly highlighted so it's easy to spot. A dropdown of
+matching suggestions appears as you type (every concept in your
+current plan if the box is empty) — use the ↑/↓ arrow keys to move
+through it, or click a suggestion directly, and either one jumps
 immediately, with no extra Enter or click needed afterward. An
 unrecognized typed name shows an inline error instead. Either jump's
 own expand sticks around just like opening a concept by hand would —
 it survives picking a different question to work on next, and is
 only cleared by a full collapse — only the scroll-to and brief
 highlight are one-time.
-
-The pane header is grouped by *scope*, left to right: "Change
-plan…" sits alone at the far left, behind its own thin divider, since
-it's the one button here that switches to a different plan entirely;
-everything after that divider — expand/collapse, the direction
-toggle, jump-to-current, and the concept search — acts on the plan
-already open. Every one of these buttons is icon-only, with a
-tooltip that appears on hover explaining what it does.
 
 Every row has a small mark on its left showing progress, in the same
 mastered/awaiting-review/neither sense used throughout pblearn

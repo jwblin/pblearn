@@ -24,6 +24,9 @@ autodoc_member_order = "bysource"
 autodoc_mock_imports = ["webview", "paddleocr"]
 exclude_patterns = ["_build"]
 html_theme = "alabaster"
+# First real use: screenshots of the GUI's Plan pane buttons in
+# gui.rst. Not needed before, so this wasn't previously set at all.
+html_static_path = ["_static"]
 
 # Sphinx 5.2+ defaults to listing every autodoc-documented class/
 # function/method as its own toctree/sidebar entry under "API
