@@ -326,6 +326,23 @@ button.rail-item:hover {
 .plan-concept-focus-input:hover, .plan-concept-focus-input:focus {
   border-color: var(--accent);
 }
+/* Confirmed directly (a real user noticed it, hovering a real
+   minted-clone session): <input list="planConceptFocusList">'s own
+   native suggestions-dropdown indicator -- a small triangle Chromium
+   and WebKit both draw via this same shadow-DOM pseudo-element on
+   any text input wired to a <datalist>, regardless of whether this
+   project draws anything there itself -- was rendering right next to
+   .concept-search-icon now that the two sit in the same corner of
+   the box (they didn't before: the magnifying-glass button used to
+   live *outside* the input, see this file's "Fixed, not flex: 1"
+   comment above). Looks like a second, inert button, since clicking
+   it does nothing *here* specifically: the actual suggestions still
+   show automatically from typing alone (the <datalist> binding
+   itself is unaffected by hiding only its own visual indicator), so
+   there's nothing this triangle was the only way to reach. Hidden
+   outright rather than left to confuse the next person who hovers
+   there. */
+.plan-concept-focus-input::-webkit-list-button { display: none; }
 .concept-search-wrap { position: relative; flex-shrink: 0; }
 .concept-search-icon {
   position: absolute;
