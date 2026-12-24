@@ -144,12 +144,42 @@ button.rail-item:hover {
 }
 .main.plan-collapsed .pane-plan { display: none; }
 
+/* .pane itself carries no padding of its own any more -- see
+   .pane-header/.question-header and .pane-body below for why: a
+   sticky child's stuck position is relative to its scrolling
+   ancestor's padding box, so a sticky header inside a padded .pane
+   would otherwise visibly jump up over that padding once stuck
+   instead of respecting it. Moving all the padding onto the header
+   (its own top/sides, plus a bottom replacing .pane-label's old
+   margin-bottom) and a new .pane-body (sides/bottom, no top -- the
+   header's own bottom padding already provides that gap) sidesteps
+   the issue entirely, for every pane, without needing any
+   per-pane-height JS to correct for it. overflow-y: auto is
+   unchanged -- each pane already scrolled independently before this,
+   this only keeps the header pinned above whatever's already
+   scrolling. */
 .pane {
   background: var(--panel);
-  padding: 20px 24px;
   overflow-y: auto;
   min-width: 0;
 }
+/* Thin, Chromium-only (Windows WebView2, Linux QtWebEngine) --
+   Safari/WKWebView (macOS) has no ::-webkit-scrollbar support and
+   falls back to its own native thin overlay scrollbar regardless, a
+   real no-op there, not a gap. Confirmed directly (a real four-pane
+   worst case, all overflowing and scrolled at once, mocked up and
+   compared against plain native scrollbars) that this doesn't read as
+   clunky even with all four panes showing one simultaneously -- four
+   independent, modest scrollbars in four separate boxes reads as
+   normal, the 2x2 grid itself already visually separating them. */
+.pane::-webkit-scrollbar { width: 8px; }
+.pane::-webkit-scrollbar-track { background: transparent; }
+.pane::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 2px solid var(--panel);
+}
+.pane:hover::-webkit-scrollbar-thumb { background: var(--faint); }
 .pane-label {
   font-size: 11px;
   font-weight: 600;
@@ -158,9 +188,22 @@ button.rail-item:hover {
   color: var(--muted);
   margin: 0 0 14px;
 }
+.pane-body { padding: 0 24px 20px; }
 
 /* question */
 .pane-question { grid-area: question; }
+/* Deliberately its own class, not .pane-header (below): the title
+   stacks BELOW the label here (the existing look, unchanged), so it
+   must not pick up .pane-header's side-by-side display: flex --
+   every other pane's header puts something *beside* its label, this
+   one puts something *under* it. */
+.question-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  padding: 20px 24px 14px;
+}
 .q-title { font-size: 17px; font-weight: 600; margin: 0 0 10px; }
 .q-prompt {
   line-height: 1.6;
@@ -208,6 +251,19 @@ button.rail-item:hover {
 
 /* answer */
 .pane-answer { grid-area: answer; display: flex; flex-direction: column; }
+/* .code-input's own flex: 1 (below) needs a flex-column *direct*
+   parent to stretch-fill the pane the way it already did before the
+   sticky-header split -- it no longer has one by default, now that
+   it's nested one level deeper inside .pane-body. min-height: 0
+   overrides a flex item's own default min-height: auto, the classic
+   fix for a flex child that otherwise refuses to shrink below its
+   content size and defeats .pane's own overflow-y: auto. */
+.pane-answer .pane-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
 .code-input {
   flex: 1;
   margin-top: 4px;
@@ -251,13 +307,21 @@ button.rail-item:hover {
 }
 .short-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 
-/* shared pane header */
+/* shared pane header -- Answer, Plan and Feedback & Output all put
+   something *beside* their own label on one row (a badge, a toolbar,
+   or nothing at all for Feedback -- space-between is a no-op with
+   only one child). See .question-header above for the one pane that
+   stacks instead of rowing. */
 .pane-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 14px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  padding: 20px 24px 14px;
 }
 .pane-header .pane-label { margin: 0; }
 .language-badge {

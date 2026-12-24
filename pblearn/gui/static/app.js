@@ -517,6 +517,10 @@
     if (!q) {
       emptyState.hidden = false;
       questionBody.hidden = true;
+      qTitle.hidden = true; // now a sticky-header sibling of
+      // questionBody, not its child (see wiki/decisions/
+      // plan-pane-concept-focus.md's sticky-headers Follow-on), so
+      // it needs its own visibility toggle alongside questionBody's
       submitBtn.disabled = true;
       languageBadge.hidden = true;
       return;
@@ -524,6 +528,7 @@
 
     emptyState.hidden = true;
     questionBody.hidden = false;
+    qTitle.hidden = false;
     submitBtn.disabled = false;
 
     qTitle.textContent = q.title;

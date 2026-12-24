@@ -139,19 +139,23 @@
   <main class="main" id="main">
 
     <section class="pane pane-question">
-      <p class="pane-label">Question</p>
-      <div id="emptyState" class="empty-state" hidden>
-        Nothing to practice right now (no goals, or everything
-        mastered/locked/awaiting review). Use "Change plan…" in the
-        Plan pane to add a goal.
-      </div>
-      <div id="questionBody">
+      <div class="question-header">
+        <p class="pane-label">Question</p>
         <h2 class="q-title" id="qTitle"></h2>
-        <p class="q-prompt" id="qPrompt"></p>
       </div>
-      <button class="plan-reopen" id="planReopen">
-        <span class="caret">&#9654;</span> Show plan
-      </button>
+      <div class="pane-body">
+        <div id="emptyState" class="empty-state" hidden>
+          Nothing to practice right now (no goals, or everything
+          mastered/locked/awaiting review). Use "Change plan…" in the
+          Plan pane to add a goal.
+        </div>
+        <div id="questionBody">
+          <p class="q-prompt" id="qPrompt"></p>
+        </div>
+        <button class="plan-reopen" id="planReopen">
+          <span class="caret">&#9654;</span> Show plan
+        </button>
+      </div>
     </section>
 
     <section class="pane pane-answer">
@@ -171,18 +175,20 @@
           </button>
         </div>
       </div>
-      <textarea
-        class="code-input mono"
-        id="answerInput"
-        spellcheck="false"
-        hidden></textarea>
-      <div class="mc-choices" id="mcChoices" hidden></div>
-      <input
-        type="text"
-        class="short-input"
-        id="shortInput"
-        placeholder="Type your answer…"
-        hidden>
+      <div class="pane-body">
+        <textarea
+          class="code-input mono"
+          id="answerInput"
+          spellcheck="false"
+          hidden></textarea>
+        <div class="mc-choices" id="mcChoices" hidden></div>
+        <input
+          type="text"
+          class="short-input"
+          id="shortInput"
+          placeholder="Type your answer…"
+          hidden>
+      </div>
     </section>
 
     <section class="pane pane-plan">
@@ -282,27 +288,33 @@
           </button>
         </div>
       </div>
-      <p class="modal-error" id="planConceptFocusError" hidden></p>
-      <div class="plan-list" id="planList"></div>
+      <div class="pane-body">
+        <p class="modal-error" id="planConceptFocusError" hidden></p>
+        <div class="plan-list" id="planList"></div>
+      </div>
     </section>
 
     <section class="pane pane-feedback">
-      <p class="pane-label">Feedback &amp; Output</p>
-      <div id="feedbackResult" class="feedback-result" hidden>
-        <span class="feedback-icon" id="feedbackIcon"></span>
-        <div>
-          <p class="feedback-verdict" id="feedbackVerdict"></p>
-          <p class="feedback-detail" id="feedbackDetail"></p>
-          <div class="feedback-solution" id="feedbackSolution" hidden>
-            <p class="feedback-solution-label">Solution:</p>
-            <pre id="feedbackSolutionCode"></pre>
-          </div>
-          <p class="feedback-learn-more" id="feedbackLearnMore" hidden></p>
-        </div>
+      <div class="pane-header">
+        <p class="pane-label">Feedback &amp; Output</p>
       </div>
-      <button class="btn btn-primary feedback-next" id="nextQuestion" hidden>
-        Next question
-      </button>
+      <div class="pane-body">
+        <div id="feedbackResult" class="feedback-result" hidden>
+          <span class="feedback-icon" id="feedbackIcon"></span>
+          <div>
+            <p class="feedback-verdict" id="feedbackVerdict"></p>
+            <p class="feedback-detail" id="feedbackDetail"></p>
+            <div class="feedback-solution" id="feedbackSolution" hidden>
+              <p class="feedback-solution-label">Solution:</p>
+              <pre id="feedbackSolutionCode"></pre>
+            </div>
+            <p class="feedback-learn-more" id="feedbackLearnMore" hidden></p>
+          </div>
+        </div>
+        <button class="btn btn-primary feedback-next" id="nextQuestion" hidden>
+          Next question
+        </button>
+      </div>
     </section>
 
   </main>
