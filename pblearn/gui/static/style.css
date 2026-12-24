@@ -503,6 +503,25 @@ button.rail-item:hover {
 }
 .tree-concept-row { cursor: pointer; }
 .tree-concept-row:hover { background: var(--accent-soft); }
+/* scrollIntoView({block: "start"}) (revealTreeNode(), app.js --
+   focusConcept()/focusCurrentQuestion()'s shared reveal-and-scroll)
+   aligns a target's top edge with its scrolling ancestor's own
+   geometric top -- which, now that the Plan pane's header is
+   position: sticky, sits *behind* that header rather than below it.
+   Confirmed directly (a real user, clicking the real "Jump to
+   current question" button): without this, the target row lands
+   hidden underneath the header, with whatever's a few rows further
+   down showing as the apparent "first" visible row instead.
+   scroll-margin-top reserves that same space for scrollIntoView to
+   scroll past, so the target lands just below the header instead of
+   under it -- 67px is the Plan pane's own header's real measured
+   height (20px top padding + 33px tallest row + 14px bottom padding,
+   confirmed via getBoundingClientRect(), not guessed), plus 8px of
+   breathing room so the row doesn't sit flush against the header's
+   own edge. Re-measure and update this if the Plan header's own
+   height ever changes (a new icon row, different padding, ...) --
+   nothing here derives it automatically. */
+.tree-concept-row, .tree-question-row { scroll-margin-top: 75px; }
 .tree-node-focus-flash { animation: tree-focus-flash 1.5s ease-out; }
 @keyframes tree-focus-flash {
   0%, 40% { background: var(--accent-soft); }
