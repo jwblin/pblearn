@@ -176,18 +176,20 @@ to and briefly highlights the question's own row specifically. It's
 greyed out whenever there's no current question to jump to (for
 example, no goals set yet).
 
-Type a concept's name into the "Concept…" box in the pane header (or
-pick one from its suggestions) and press Enter, or click the
-magnifying-glass icon inside the box itself, to find that concept
-wherever it sits in the tree: it opens (showing its own questions),
-every concept above it opens too, and it's scrolled to the top of the
-pane and briefly highlighted so it's easy to spot. The suggestions
-only ever list concepts that are actually in your current plan — an
-unrecognized name shows an inline error instead. Either jump's own
-expand sticks around just like opening a concept by hand would — it
-survives picking a different question to work on next, and is only
-cleared by a full collapse — only the scroll-to and brief highlight
-are one-time.
+Type a concept's name into the "Concept…" box in the pane header and
+press Enter, or click the magnifying-glass icon inside the box
+itself, to find that concept wherever it sits in the tree: it opens
+(showing its own questions), every concept above it opens too, and
+it's scrolled into view and briefly highlighted so it's easy to spot.
+A dropdown of matching suggestions appears as you type (every concept
+in your current plan if the box is empty) — use the ↑/↓ arrow keys to
+move through it, or click a suggestion directly, and either one jumps
+immediately, with no extra Enter or click needed afterward. An
+unrecognized typed name shows an inline error instead. Either jump's
+own expand sticks around just like opening a concept by hand would —
+it survives picking a different question to work on next, and is
+only cleared by a full collapse — only the scroll-to and brief
+highlight are one-time.
 
 The pane header is grouped by *scope*, left to right: "Change
 plan…" sits alone at the far left, behind its own thin divider, since

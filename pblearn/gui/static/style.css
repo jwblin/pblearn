@@ -473,7 +473,10 @@ button.rail-item:hover {
   color: var(--text);
   cursor: pointer;
 }
-.concept-suggestion:hover { background: var(--accent-soft); color: var(--accent); }
+.concept-suggestion:hover, .concept-suggestion.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .btn-primary { background: var(--accent); border-color: var(--accent); color: white; }
 .btn-primary:hover:not(:disabled) { opacity: 0.92; }
 .icon-btn {

@@ -631,6 +631,10 @@
   var planConceptNames = []; // this render's own concept names, sorted --
   // what renderConceptSuggestions() filters against; see
   // populatePlanConceptFocusList()
+  var conceptSuggestionActiveIndex = -1; // which suggestion (if any)
+  // Up/Down arrow navigation has highlighted, as an index into
+  // planConceptFocusList's own children -- -1 means none; see
+  // setActiveSuggestion()
   var planTreeExpanded = false; // sticky "Expand all"/"Collapse all" state
   var planTreeInverted = false; // sticky "Foundation view"/"Goal view" state
   var manuallyExpandedConcepts = new Set(); // sticky per-concept expand state,
@@ -840,6 +844,7 @@
   function hideConceptSuggestions() {
     planConceptFocusList.hidden = true;
     planConceptFocusList.innerHTML = "";
+    conceptSuggestionActiveIndex = -1;
   }
 
   function renderConceptSuggestions() {
@@ -853,11 +858,15 @@
        forgiving match a user typing part of a concept name would
        expect -- and shows every concept when the box is empty,
        mirroring a native datalist's own click-with-nothing-typed
-       behavior. No arrow-key highlighting (a native datalist's own
-       browser-handled behavior, not reimplemented here) -- typing a
-       name and pressing Enter, or clicking a suggestion directly,
-       both still work exactly as before; only that one incidental
-       keyboard-navigation convenience is gone. */
+       behavior. Up/Down arrow-key highlighting is reimplemented from
+       scratch here (setActiveSuggestion()), since dropping the native
+       <datalist> dropped that browser-handled behavior along with it
+       -- requested directly, a real gap the first version of this
+       dropdown left open. Always rebuilt fresh on every keystroke, so
+       any previous highlight is stale by construction -- reset here
+       rather than trying to preserve it across a changed match set. */
+    conceptSuggestionActiveIndex = -1;
+
     var query = planConceptFocusInput.value.trim().toLowerCase();
     var matches = query
       ? planConceptNames.filter(function (name) {
@@ -882,6 +891,47 @@
       })
       .join("");
     planConceptFocusList.hidden = false;
+  }
+
+  function setActiveSuggestion(index) {
+    /* Moves the Up/Down arrow-key highlight to index (clamped to the
+       suggestion list's own bounds), previews that suggestion's name
+       in the input (matching a native datalist's own arrow-key
+       preview behavior), and scrolls it into view *within the
+       suggestions panel itself* -- deliberately not
+       Element.scrollIntoView(), which would walk every scrolling
+       ancestor including the Plan pane itself; this only ever needs
+       to adjust the panel's own scrollTop, never the pane's. Setting
+       .value here is a plain property assignment, not real typing, so
+       it does not fire its own "input" event and re-trigger
+       renderConceptSuggestions() (confirmed directly) -- the
+       highlight this call just set would otherwise immediately reset
+       itself. */
+    var items = planConceptFocusList.children;
+    if (!items.length) {
+      return;
+    }
+
+    index = Math.max(0, Math.min(index, items.length - 1));
+    if (conceptSuggestionActiveIndex >= 0) {
+      items[conceptSuggestionActiveIndex].classList.remove("active");
+    }
+
+    conceptSuggestionActiveIndex = index;
+    var item = items[index];
+    item.classList.add("active");
+
+    if (item.offsetTop < planConceptFocusList.scrollTop) {
+      planConceptFocusList.scrollTop = item.offsetTop;
+    } else if (
+      item.offsetTop + item.offsetHeight >
+      planConceptFocusList.scrollTop + planConceptFocusList.clientHeight
+    ) {
+      planConceptFocusList.scrollTop =
+        item.offsetTop + item.offsetHeight - planConceptFocusList.clientHeight;
+    }
+
+    planConceptFocusInput.value = item.dataset.name;
   }
 
   function renderPlanTree(tree) {
@@ -1040,10 +1090,20 @@
 
   planConceptFocusInput.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
+      /* No special-casing for an arrow-key highlight here --
+         setActiveSuggestion() already wrote that suggestion's name
+         into the input itself, so this already jumps to whichever
+         concept is currently shown, highlighted or just typed. */
       focusConcept(planConceptFocusInput.value);
       hideConceptSuggestions();
     } else if (e.key === "Escape") {
       hideConceptSuggestions();
+    } else if (e.key === "ArrowDown" && !planConceptFocusList.hidden) {
+      e.preventDefault();
+      setActiveSuggestion(conceptSuggestionActiveIndex + 1);
+    } else if (e.key === "ArrowUp" && !planConceptFocusList.hidden) {
+      e.preventDefault();
+      setActiveSuggestion(conceptSuggestionActiveIndex - 1);
     }
   });
 
@@ -1059,7 +1119,12 @@
   planConceptFocusList.addEventListener("mousedown", function (e) {
     /* mousedown, not click: fires before the input's own blur, so
        picking a suggestion doesn't hide this panel out from under
-       the click before it lands. */
+       the click before it lands. Jumps immediately on its own --
+       requested directly: clicking a suggestion used to only fill
+       the input, leaving Enter or the magnifying glass as a required
+       separate second step. planConceptFocusError.hidden isn't set
+       here directly any more -- focusConcept() already does that
+       itself on both its success and failure paths. */
     var item = e.target.closest(".concept-suggestion");
     if (!item) {
       return;
@@ -1067,8 +1132,8 @@
 
     e.preventDefault();
     planConceptFocusInput.value = item.dataset.name;
-    planConceptFocusError.hidden = true;
     hideConceptSuggestions();
+    focusConcept(item.dataset.name);
   });
 
   planList.addEventListener("click", function (e) {
