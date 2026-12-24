@@ -623,6 +623,9 @@
     "planConceptFocusError"
   );
   var MARK_CLASS = { "✓": "done", "?": "pending" };
+  var planConceptNames = []; // this render's own concept names, sorted --
+  // what renderConceptSuggestions() filters against; see
+  // populatePlanConceptFocusList()
   var planTreeExpanded = false; // sticky "Expand all"/"Collapse all" state
   var planTreeInverted = false; // sticky "Foundation view"/"Goal view" state
   var manuallyExpandedConcepts = new Set(); // sticky per-concept expand state,
@@ -817,17 +820,63 @@
   }
 
   function populatePlanConceptFocusList(names) {
-    /* Rebuilds the "jump to concept" datalist from this render's own
-       concept names, so it only ever offers concepts actually in the
-       current plan -- anything else couldn't be found anyway, and
-       this needs no separate bridge call to enumerate concepts. */
-    planConceptFocusList.innerHTML = names
-      .slice()
-      .sort()
+    /* Stores this render's own concept names for
+       renderConceptSuggestions() to filter against, so suggestions
+       only ever offer concepts actually in the current plan --
+       anything else couldn't be found anyway, and this needs no
+       separate bridge call to enumerate concepts. Also hides any
+       suggestions panel left open from before this refresh, which
+       would otherwise show names from the *previous* plan for a
+       moment before the next keystroke corrected it. */
+    planConceptNames = names.slice().sort();
+    hideConceptSuggestions();
+  }
+
+  function hideConceptSuggestions() {
+    planConceptFocusList.hidden = true;
+    planConceptFocusList.innerHTML = "";
+  }
+
+  function renderConceptSuggestions() {
+    /* pblearn's own suggestions dropdown, replacing a native <input
+       list>/<datalist> pairing that used to live here (removed --
+       see wiki/decisions/plan-pane-concept-focus.md's Follow-on for
+       why: a real user found a leftover native dropdown-indicator
+       triangle, and hiding just that indicator via CSS didn't work
+       against the real PyQt6-WebEngine build pblearn actually runs
+       in). Matches by substring, not just prefix -- the same
+       forgiving match a user typing part of a concept name would
+       expect -- and shows every concept when the box is empty,
+       mirroring a native datalist's own click-with-nothing-typed
+       behavior. No arrow-key highlighting (a native datalist's own
+       browser-handled behavior, not reimplemented here) -- typing a
+       name and pressing Enter, or clicking a suggestion directly,
+       both still work exactly as before; only that one incidental
+       keyboard-navigation convenience is gone. */
+    var query = planConceptFocusInput.value.trim().toLowerCase();
+    var matches = query
+      ? planConceptNames.filter(function (name) {
+          return name.toLowerCase().indexOf(query) !== -1;
+        })
+      : planConceptNames;
+
+    if (!matches.length) {
+      hideConceptSuggestions();
+      return;
+    }
+
+    planConceptFocusList.innerHTML = matches
       .map(function (name) {
-        return '<option value="' + escapeHtml(name) + '">';
+        return (
+          '<div class="concept-suggestion" role="option" data-name="' +
+          escapeHtml(name) +
+          '">' +
+          escapeHtml(name) +
+          "</div>"
+        );
       })
       .join("");
+    planConceptFocusList.hidden = false;
   }
 
   function renderPlanTree(tree) {
@@ -987,11 +1036,34 @@
   planConceptFocusInput.addEventListener("keydown", function (e) {
     if (e.key === "Enter") {
       focusConcept(planConceptFocusInput.value);
+      hideConceptSuggestions();
+    } else if (e.key === "Escape") {
+      hideConceptSuggestions();
     }
   });
 
   planConceptFocusInput.addEventListener("input", function () {
     planConceptFocusError.hidden = true;
+    renderConceptSuggestions();
+  });
+
+  planConceptFocusInput.addEventListener("focus", renderConceptSuggestions);
+
+  planConceptFocusInput.addEventListener("blur", hideConceptSuggestions);
+
+  planConceptFocusList.addEventListener("mousedown", function (e) {
+    /* mousedown, not click: fires before the input's own blur, so
+       picking a suggestion doesn't hide this panel out from under
+       the click before it lands. */
+    var item = e.target.closest(".concept-suggestion");
+    if (!item) {
+      return;
+    }
+
+    e.preventDefault();
+    planConceptFocusInput.value = item.dataset.name;
+    planConceptFocusError.hidden = true;
+    hideConceptSuggestions();
   });
 
   planList.addEventListener("click", function (e) {
@@ -3732,8 +3804,16 @@
        covered the same way; module settings, mastery/pool settings,
        the data-directory switch, and the "Mint"/"Open Clone" rail
        buttons (each its own entry point, like Settings) are each
-       hidden directly. */
+       hidden directly. #changePlanDivider is hidden alongside
+       changePlan itself -- it exists only to separate that one
+       between-plan action from the within-plan ones to its right
+       (see wiki/decisions/plan-pane-concept-focus.md's Proposal-E
+       Follow-on), so it has nothing left to separate once changePlan
+       itself is gone; confirmed directly (a real user opening a real
+       minted clone) that hiding changePlan alone left a stray,
+       now-meaningless line floating at the row's own left edge. */
     document.getElementById("changePlan").hidden = isClone;
+    document.getElementById("changePlanDivider").hidden = isClone;
     document.getElementById("mintBtn").hidden = isClone;
     document.getElementById("openCloneBtn").hidden = isClone;
 

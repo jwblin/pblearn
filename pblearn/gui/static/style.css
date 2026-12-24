@@ -326,23 +326,6 @@ button.rail-item:hover {
 .plan-concept-focus-input:hover, .plan-concept-focus-input:focus {
   border-color: var(--accent);
 }
-/* Confirmed directly (a real user noticed it, hovering a real
-   minted-clone session): <input list="planConceptFocusList">'s own
-   native suggestions-dropdown indicator -- a small triangle Chromium
-   and WebKit both draw via this same shadow-DOM pseudo-element on
-   any text input wired to a <datalist>, regardless of whether this
-   project draws anything there itself -- was rendering right next to
-   .concept-search-icon now that the two sit in the same corner of
-   the box (they didn't before: the magnifying-glass button used to
-   live *outside* the input, see this file's "Fixed, not flex: 1"
-   comment above). Looks like a second, inert button, since clicking
-   it does nothing *here* specifically: the actual suggestions still
-   show automatically from typing alone (the <datalist> binding
-   itself is unaffected by hiding only its own visual indicator), so
-   there's nothing this triangle was the only way to reach. Hidden
-   outright rather than left to confuse the next person who hovers
-   there. */
-.plan-concept-focus-input::-webkit-list-button { display: none; }
 .concept-search-wrap { position: relative; flex-shrink: 0; }
 .concept-search-icon {
   position: absolute;
@@ -363,6 +346,44 @@ button.rail-item:hover {
 }
 .concept-search-icon:hover { color: var(--accent); background: var(--accent-soft); }
 .concept-search-icon svg { width: 13px; height: 13px; }
+/* pblearn's own suggestions dropdown, replacing a native <input
+   list>/<datalist> pairing that used to live here -- confirmed
+   directly (a real user, twice: once reporting the native
+   indicator's own inert triangle showing up right next to
+   .concept-search-icon once the two shared the box's corner, then
+   again after a CSS-only attempt to hide just that triangle via
+   ::-webkit-list-button failed against the real PyQt6-WebEngine
+   build pblearn actually runs in, even though it's a real, documented
+   pseudo-element). Removing the native mechanism outright is the only
+   fix that doesn't depend on which rendering engine happens to be
+   running: there's no native affordance left for any engine to paint
+   inconsistently. Wider than the input itself (220px vs. the input's
+   94px) since a concept name can run longer than the box's own
+   deliberately-short width (see this file's "Fixed, not flex: 1"
+   comment above) -- it's a transient overlay, so briefly covering
+   whatever sits to the input's right is fine. */
+.concept-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 220px;
+  z-index: 20;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  box-shadow: 0 6px 18px rgba(20, 24, 40, 0.12);
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+}
+.concept-suggestion {
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+.concept-suggestion:hover { background: var(--accent-soft); color: var(--accent); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: white; }
 .btn-primary:hover:not(:disabled) { opacity: 0.92; }
 .icon-btn {

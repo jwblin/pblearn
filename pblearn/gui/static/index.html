@@ -200,7 +200,7 @@
               <path d="M20 16H8M8 16l3-3M8 16l3 3"/>
             </svg>
           </button>
-          <span class="header-divider"></span>
+          <span class="header-divider" id="changePlanDivider"></span>
           <button class="icon-btn" id="expandAllPlan" title="Expand all">
             <svg class="icon-expand" viewBox="0 0 24 24" fill="none"
                  stroke="currentColor" stroke-width="1.8"
@@ -248,10 +248,14 @@
               type="text"
               id="planConceptFocusInput"
               class="plan-concept-focus-input"
-              list="planConceptFocusList"
               placeholder="Concept&hellip;"
+              autocomplete="off"
             />
-            <datalist id="planConceptFocusList"></datalist>
+            <div
+              class="concept-suggestions"
+              id="planConceptFocusList"
+              role="listbox"
+              hidden></div>
             <button
               class="concept-search-icon"
               id="planConceptFocusBtn"
