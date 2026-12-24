@@ -1248,11 +1248,12 @@
       planTreeExpanded = !planTreeExpanded;
       // Icon-only now (see wiki/decisions/plan-pane-concept-focus.md's
       // button-layout Follow-on) -- the tooltip carries what
-      // textContent used to show directly, and the two chevron icons
-      // swap visibility instead of swapping a text label.
+      // textContent used to show directly. One static icon (a
+      // diverging-chevron "unfold" glyph) covers both states, rather
+      // than swapping between two -- see that same page's own
+      // Follow-on on choosing it, so there's no icon-swap to do here
+      // any more, just the tooltip.
       this.title = planTreeExpanded ? "Collapse all" : "Expand all";
-      this.querySelector(".icon-expand").hidden = planTreeExpanded;
-      this.querySelector(".icon-collapse").hidden = !planTreeExpanded;
       if (!planTreeExpanded) {
         // A genuine full reset -- otherwise a previously manually-
         // expanded concept would silently reopen on the next

@@ -505,11 +505,12 @@ button.rail-item:hover {
 }
 .icon-btn.plan-scope:hover { border-color: var(--accent); }
 /* #treeDirection has no separate "inverted" visual state of its own
-   beyond rotating its one icon 180deg -- cheaper than swapping two
-   <svg> elements the way #expandAllPlan's icon-expand/icon-collapse
-   pair does, since this icon is symmetric under that rotation (an
-   up-arrow + down-arrow pair reads the same shape either way, only
-   which arrow is "first" visually flips). */
+   beyond rotating its one icon 180deg -- its icon is symmetric under
+   that rotation (an up-arrow + down-arrow pair reads the same shape
+   either way, only which arrow is "first" visually flips), the same
+   reason #expandAllPlan (below) needs no state-swap of its own either:
+   one static diverging-chevron icon already reads as "expand and
+   collapse" without needing to change shape at all. */
 #treeDirection svg { transition: transform 0.15s ease; }
 #treeDirection.inverted svg { transform: rotate(180deg); }
 
