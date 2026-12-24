@@ -1104,7 +1104,13 @@
     .getElementById("expandAllPlan")
     .addEventListener("click", function () {
       planTreeExpanded = !planTreeExpanded;
-      this.textContent = planTreeExpanded ? "Collapse all" : "Expand all";
+      // Icon-only now (see wiki/decisions/plan-pane-concept-focus.md's
+      // button-layout Follow-on) -- the tooltip carries what
+      // textContent used to show directly, and the two chevron icons
+      // swap visibility instead of swapping a text label.
+      this.title = planTreeExpanded ? "Collapse all" : "Expand all";
+      this.querySelector(".icon-expand").hidden = planTreeExpanded;
+      this.querySelector(".icon-collapse").hidden = !planTreeExpanded;
       if (!planTreeExpanded) {
         // A genuine full reset -- otherwise a previously manually-
         // expanded concept would silently reopen on the next
@@ -1118,14 +1124,22 @@
 
   document
     .getElementById("treeDirection")
-    .addEventListener("change", function () {
+    .addEventListener("click", function () {
       /* Flips the Plan pane between goal-rooted ("End at top", the
          default) and foundation-rooted ("Start at top",
          get_plan_tree(inverted=True)) -- same node shape either
          way, so just a re-fetch + re-render, no renderer changes
-         needed. The <select> itself always shows which end is
-         currently on top, so there's nothing else to keep in sync. */
-      planTreeInverted = this.value === "start";
+         needed. A plain icon-btn toggle now, not a <select> (see
+         wiki/decisions/plan-pane-concept-focus.md's button-layout
+         Follow-on) -- planTreeInverted is the only source of truth
+         for which end is on top; the "inverted" class/tooltip here
+         are just that state's own visual mirror, not read back from
+         anywhere. */
+      planTreeInverted = !planTreeInverted;
+      this.classList.toggle("inverted", planTreeInverted);
+      this.title = planTreeInverted
+        ? "Start at top (click to flip)"
+        : "End at top (click to flip)";
       refreshPlan();
     });
 
@@ -2737,7 +2751,7 @@
   }
 
   function applyModuleSettingsNow(newPaths, newIncludeBundled) {
-    /* Saves+reloads immediately, like #treeDirection's own change
+    /* Saves+reloads immediately, like #treeDirection's own click
        listener does for the Plan pane -- unlike every other Settings
        section, which stays staged until "Apply settings and exit".
        Returns the save's ok flag so a caller that optimistically

@@ -188,46 +188,94 @@
     <section class="pane pane-plan">
       <div class="pane-header">
         <p class="pane-label">Plan</p>
-        <div class="pane-header-actions">
-          <div class="pane-header-row">
-            <button class="btn" id="expandAllPlan">Expand all</button>
-            <select
-              class="tree-direction-select"
-              id="treeDirection"
-              title="Which end of the plan is at the top">
-              <option value="end">End at top</option>
-              <option value="start">Start at top</option>
-            </select>
-            <button class="btn" id="changePlan">Change plan&hellip;</button>
-            <button
-              class="icon-btn"
-              id="planCollapse"
-              title="Hide plan, let Question fill the column">
-              &#10005;
-            </button>
-          </div>
-          <div class="pane-header-row">
-            <button
-              class="icon-btn jump-to-current-btn"
-              id="jumpToCurrentQuestionBtn"
-              title="Jump to current question">
-              Jump to &#8982;
-            </button>
+        <div class="pane-header-row">
+          <button
+            class="icon-btn plan-scope"
+            id="changePlan"
+            title="Change plan&hellip;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round"
+                 stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 8h12M16 8l-3-3M16 8l-3 3"/>
+              <path d="M20 16H8M8 16l3-3M8 16l3 3"/>
+            </svg>
+          </button>
+          <span class="header-divider"></span>
+          <button class="icon-btn" id="expandAllPlan" title="Expand all">
+            <svg class="icon-expand" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round"
+                 aria-hidden="true">
+              <polyline points="6 7 12 12 18 7"/>
+              <polyline points="6 13 12 18 18 13"/>
+            </svg>
+            <svg class="icon-collapse" viewBox="0 0 24 24" fill="none"
+                 stroke="currentColor" stroke-width="1.8"
+                 stroke-linecap="round" stroke-linejoin="round"
+                 aria-hidden="true" hidden>
+              <polyline points="6 17 12 12 18 17"/>
+              <polyline points="6 11 12 6 18 11"/>
+            </svg>
+          </button>
+          <button
+            class="icon-btn"
+            id="treeDirection"
+            title="End at top (click to flip)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round"
+                 stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 6v12M8 6l-3 3M8 6l3 3"/>
+              <path d="M16 18V6M16 18l-3-3M16 18l3-3"/>
+            </svg>
+          </button>
+          <span class="header-divider"></span>
+          <button
+            class="icon-btn"
+            id="jumpToCurrentQuestionBtn"
+            title="Jump to current question">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round"
+                 stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="6"/>
+              <line x1="12" y1="2" x2="12" y2="5"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+              <line x1="2" y1="12" x2="5" y2="12"/>
+              <line x1="19" y1="12" x2="22" y2="12"/>
+            </svg>
+          </button>
+          <div class="concept-search-wrap">
             <input
               type="text"
               id="planConceptFocusInput"
               class="plan-concept-focus-input"
               list="planConceptFocusList"
-              placeholder="Jump to concept&hellip;"
+              placeholder="Concept&hellip;"
             />
             <datalist id="planConceptFocusList"></datalist>
             <button
-              class="icon-btn"
+              class="concept-search-icon"
               id="planConceptFocusBtn"
               title="Show this concept in the tree">
-              &#8689;
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                   stroke-width="2" stroke-linecap="round"
+                   stroke-linejoin="round" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="6.5"/>
+                <line x1="15.3" y1="15.3" x2="21" y2="21"/>
+              </svg>
             </button>
           </div>
+          <span class="header-spacer"></span>
+          <button
+            class="icon-btn"
+            id="planCollapse"
+            title="Hide plan, let Question fill the column">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round"
+                 stroke-linejoin="round" aria-hidden="true">
+              <line x1="6" y1="6" x2="18" y2="18"/>
+              <line x1="18" y1="6" x2="6" y2="18"/>
+            </svg>
+          </button>
         </div>
       </div>
       <p class="modal-error" id="planConceptFocusError" hidden></p>
