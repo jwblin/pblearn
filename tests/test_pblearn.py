@@ -7637,69 +7637,78 @@ class T(unittest.TestCase):
         with patch("sys.platform", "linux"):
             _set_macos_titlebar_color(_ExplodingWindow())  # must not raise
 
-    def test_macos_titlebar_color_forces_redisplay_on_macos(self):
-        """On darwin, walks the exact same view chain pywebview's own
-        installed cocoa.py already colors
-        (contentView().superview().subviews().lastObject()) and
-        forces a real repaint of it, rather than setting any color of
-        its own -- the color pywebview already assigned just needed
-        an actual paint pass to show up.
+    def test_macos_titlebar_color_sets_background_on_macos(self):
+        """On darwin, sets titlebarAppearsTransparent and gives the
+        window an explicit backgroundColor built from this project's
+        own --border token (#E1E4EA) -- a public, documented NSWindow
+        property pair, not a private view this wasn't able to fully
+        verify on real hardware (see this function's own docstring
+        for why a prior, hover-dependent approach was replaced).
+        AppKit itself isn't installed on this non-macOS test runner,
+        so a fake module is injected into sys.modules for the
+        function's own local ``import AppKit`` to pick up.
         """
 
-        class _FakeTitlebarView:
-            """Records whether it was told to repaint itself."""
+        class _FakeColor:
+            """A fake NSColor sentinel, not a real color object."""
 
-            def __init__(self):
-                """Start with no repaint recorded."""
-                self.redisplayed = False
+        class _FakeNSColor:
+            """Mimics AppKit.NSColor's own class-side factory method."""
 
-            def setNeedsDisplay_(self, value):
-                """Record the exact flag this was called with."""
-                self.redisplayed = value
+            calls = []
 
-        titlebar_view = _FakeTitlebarView()
+            @staticmethod
+            def colorWithSRGBRed_green_blue_alpha_(r, g, b, a):
+                """Record the exact RGBA this was called with."""
+                _FakeNSColor.calls.append((r, g, b, a))
+                return _FakeColor()
 
-        class _FakeSubviews:
-            """Mimics NSView's own subviews() array accessor."""
+        class _FakeAppKit:
+            """A fake AppKit module standing in for the real
+            framework, which only exists on macOS.
+            """
 
-            def lastObject(self):
-                """Return the fake title bar container view."""
-                return titlebar_view
-
-        class _FakeSuperview:
-            """Mimics NSView's own superview() accessor."""
-
-            def subviews(self):
-                """Return the fake subviews array."""
-                return _FakeSubviews()
-
-        class _FakeContentView:
-            """Mimics NSWindow's own contentView() accessor."""
-
-            def superview(self):
-                """Return the fake superview."""
-                return _FakeSuperview()
+            NSColor = _FakeNSColor
 
         class _FakeNative:
             """Mimics pywebview's own Cocoa NSWindow."""
 
-            def contentView(self):
-                """Return the fake content view."""
-                return _FakeContentView()
+            def __init__(self):
+                """Start with no calls recorded."""
+                self.transparent = None
+                self.background_color = None
+
+            def setTitlebarAppearsTransparent_(self, value):
+                """Record the exact flag this was called with."""
+                self.transparent = value
+
+            def setBackgroundColor_(self, color):
+                """Record the exact color object this was called
+                with.
+                """
+                self.background_color = color
+
+        fake_native = _FakeNative()
 
         class _FakeWindow:
             """A window whose .native is the fake NSWindow above."""
 
-            native = _FakeNative()
+            native = fake_native
 
-        with patch("sys.platform", "darwin"):
+        with patch("sys.platform", "darwin"), patch.dict(
+            "sys.modules", {"AppKit": _FakeAppKit}
+        ):
             _set_macos_titlebar_color(_FakeWindow())
 
-        self.assertTrue(titlebar_view.redisplayed)
+        self.assertTrue(fake_native.transparent)
+        self.assertIsInstance(fake_native.background_color, _FakeColor)
+        self.assertEqual(
+            _FakeNSColor.calls, [(0xE1 / 255, 0xE4 / 255, 0xEA / 255, 1.0)]
+        )
 
     def test_macos_titlebar_color_swallows_failure_on_macos(self):
-        """A failure walking the AppKit view chain (simulating a
-        pywebview internal layout this wasn't written against) is
+        """A failure reaching the native window (simulating any
+        native-interop failure, not just one specific cause) is
         swallowed silently rather than crashing the GUI's own startup
         sequence.
         """
@@ -7715,6 +7724,25 @@ class T(unittest.TestCase):
                 raise OSError("simulated native failure")
 
         with patch("sys.platform", "darwin"):
+            _set_macos_titlebar_color(_FakeWindow())  # must not raise
+
+    def test_macos_titlebar_color_swallows_missing_appkit(self):
+        """A broken/missing pyobjc install (AppKit failing to import)
+        is swallowed too -- this function's own local ``import AppKit``
+        is the one new way it could fail that the Windows fix never
+        had to handle.
+        """
+
+        class _FakeWindow:
+            """A window whose .native is never reached, since the
+            import itself fails first.
+            """
+
+            native = None
+
+        with patch("sys.platform", "darwin"), patch.dict(
+            "sys.modules", {"AppKit": None}
+        ):
             _set_macos_titlebar_color(_FakeWindow())  # must not raise
 
 

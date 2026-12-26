@@ -226,54 +226,70 @@ def _set_windows_titlebar_color(window):
 
 
 def _set_macos_titlebar_color(window):
-    """``window.events.shown`` handler, macOS only: forces pywebview's
-    own already-set title bar color to actually get painted right
-    away, instead of staying plain white until the user first hovers
-    over it.
+    """``window.events.shown`` handler, macOS only: gives the native
+    title bar a persistent light gray, matching Linux's own native
+    look, via the window's own public ``backgroundColor``/
+    ``titlebarAppearsTransparent`` properties.
 
-    Reported directly, with a screenshot: a real, focused pblearn
-    window (confirmed focused -- its traffic-light buttons showed as
-    plain colored dots, not hover glyphs) still had a plain white
-    title bar. Confirmed directly from pywebview 6.2.1's own
-    installed ``platforms/cocoa.py``: it does set
-    ``NSColor.windowBackgroundColor()`` (a light gray in Light Mode)
-    on the title bar's own container view
-    (``contentView().superview().subviews().lastObject()``) at window-
-    creation time, for any non-``frameless`` window -- pblearn's isn't,
-    so this should already have been enough, and the screenshot proved
-    it wasn't. The color is set before the window has a real, on-
-    screen backing store, so that view's first actual paint pass
-    silently resolves to plain white rather than the dynamic system
-    color just assigned to it; only a later, real repaint of that
-    exact view -- which a mouse hover over the title bar triggers, to
-    redraw the traffic lights' hover glyphs -- ever shows the color
-    that was "always" set.
+    Reported directly, with a screenshot, then confirmed wrong by a
+    real user on a real Mac: an earlier version of this fix
+    (``setNeedsDisplay_`` on the private view
+    ``contentView().superview().subviews().lastObject()``, the same
+    one pywebview 6.2.1's own installed ``platforms/cocoa.py`` colors
+    with ``NSColor.windowBackgroundColor()`` at window-creation time)
+    looked right from reading pywebview's source alone, but still
+    needed a mouse hover over the title bar to actually turn gray --
+    the forced repaint didn't fix it either. Rather than keep guessing
+    at *why* that private, undocumented view only repaints on hover,
+    this switches to a public, documented pair of ``NSWindow``
+    properties instead: setting ``titlebarAppearsTransparent`` removes
+    the system's own translucent title bar material entirely, so
+    whatever color the window's own ``backgroundColor`` is shows
+    through in its place -- normal window-chrome compositing, not a
+    private view that needs a specific redraw trigger to catch up.
 
-    Rather than reinventing the coloring logic pywebview's own Cocoa
-    backend already performs correctly, this reuses the exact same
-    view lookup and simply forces one real repaint
-    (``setNeedsDisplay_``) once the window has a valid on-screen
-    context to resolve that dynamic color against -- the same
-    ``events.shown`` timing argument as ``_set_windows_titlebar_color``
-    above, confirmed from pywebview's own ``window.py``/``cocoa.py``
-    (``self.pywebview_window.native = self.window`` happens at window
-    construction, but a real backing store/screen only exists once the
-    window is actually shown).
+    ``#E1E4EA`` is this project's own existing ``--border`` CSS token
+    (``style.css``), the same color ``_set_windows_titlebar_color``
+    uses -- one consistent boundary color across platforms, not two
+    different grays. Built via
+    ``AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_``, the exact
+    call pywebview's own ``cocoa.py`` uses internally
+    (``BrowserView.nscolor_from_hex``) -- not relied on directly since
+    that's a private class, but the same public AppKit call.
+    ``AppKit`` itself is only imported here, inside the ``darwin``
+    branch -- it isn't installable at all on Windows/Linux, so a
+    top-level import would break those platforms; pywebview's own
+    Cocoa backend already depends on it, so this adds no new
+    dependency on macOS.
 
-    Not confirmed as a complete fix on a real Mac -- written from
-    pywebview's installed source alone (no Mac access in this
-    sandbox), in direct response to the reported screenshot; please
-    confirm the title bar now stays gray without needing to hover the
-    next time pblearn runs for real on macOS.
+    Bound to ``events.shown``, matching ``_set_windows_titlebar_color``
+    above, so ``window.native`` (confirmed from ``cocoa.py``:
+    ``self.pywebview_window.native = self.window``, the real
+    ``NSWindow``) is set before this runs; unlike the Windows case
+    there's no known reason this specific pair of calls needs the
+    window already on-screen, but matching the same hook keeps both
+    platform fixes structurally parallel and avoids re-litigating that
+    question without real hardware to test an earlier alternative
+    against.
+
+    Still not confirmed on a real Mac beyond "this is the standard,
+    documented way other native Mac apps give their title bar a flat,
+    non-vibrant color" -- this sandbox has no Mac access. Please
+    confirm the title bar now stays gray without ever needing to
+    hover the next time pblearn runs for real on macOS.
     """
     if sys.platform != "darwin":
         return
 
     try:
-        titlebar_view = (
-            window.native.contentView().superview().subviews().lastObject()
+        import AppKit
+
+        native = window.native
+        native.setTitlebarAppearsTransparent_(True)
+        color = AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(
+            0xE1 / 255, 0xE4 / 255, 0xEA / 255, 1.0
         )
-        titlebar_view.setNeedsDisplay_(True)
+        native.setBackgroundColor_(color)
     except Exception:
         pass
 
