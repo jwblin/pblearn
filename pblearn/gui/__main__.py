@@ -165,12 +165,11 @@ def _set_windows_titlebar_color(window):
     pblearn's own near-white content -- unlike Ubuntu, where it
     already renders in the desktop theme's own light gray (nothing
     pblearn sets there either; that's just Linux's own native look).
-    macOS needs no fix: confirmed directly from pywebview 6.2.1's own
-    installed ``platforms/cocoa.py``, its Cocoa backend already colors
-    the title bar with ``NSColor.windowBackgroundColor()`` (a light
-    gray in Light Mode) whenever a window isn't ``frameless`` --
-    pblearn's isn't, so this already happens for free. Windows is the
-    one platform left uncovered: pywebview's own ``platforms/
+    macOS needs its own, separate fix too -- see
+    ``_set_macos_titlebar_color`` below; an initial read of pywebview's
+    installed ``platforms/cocoa.py`` looked like it already handled
+    this for free, but a real user's screenshot proved that wrong.
+    Windows has no equivalent at all: pywebview's own ``platforms/
     winforms.py`` only ever calls ``DwmSetWindowAttribute`` to toggle
     the dark/light *theme* (attributes 20 and 38,
     ``update_title_bar_theme()``), never to set an explicit color, so
@@ -222,6 +221,59 @@ def _set_windows_titlebar_color(window):
             ctypes.byref(colorref),
             ctypes.sizeof(colorref),
         )
+    except Exception:
+        pass
+
+
+def _set_macos_titlebar_color(window):
+    """``window.events.shown`` handler, macOS only: forces pywebview's
+    own already-set title bar color to actually get painted right
+    away, instead of staying plain white until the user first hovers
+    over it.
+
+    Reported directly, with a screenshot: a real, focused pblearn
+    window (confirmed focused -- its traffic-light buttons showed as
+    plain colored dots, not hover glyphs) still had a plain white
+    title bar. Confirmed directly from pywebview 6.2.1's own
+    installed ``platforms/cocoa.py``: it does set
+    ``NSColor.windowBackgroundColor()`` (a light gray in Light Mode)
+    on the title bar's own container view
+    (``contentView().superview().subviews().lastObject()``) at window-
+    creation time, for any non-``frameless`` window -- pblearn's isn't,
+    so this should already have been enough, and the screenshot proved
+    it wasn't. The color is set before the window has a real, on-
+    screen backing store, so that view's first actual paint pass
+    silently resolves to plain white rather than the dynamic system
+    color just assigned to it; only a later, real repaint of that
+    exact view -- which a mouse hover over the title bar triggers, to
+    redraw the traffic lights' hover glyphs -- ever shows the color
+    that was "always" set.
+
+    Rather than reinventing the coloring logic pywebview's own Cocoa
+    backend already performs correctly, this reuses the exact same
+    view lookup and simply forces one real repaint
+    (``setNeedsDisplay_``) once the window has a valid on-screen
+    context to resolve that dynamic color against -- the same
+    ``events.shown`` timing argument as ``_set_windows_titlebar_color``
+    above, confirmed from pywebview's own ``window.py``/``cocoa.py``
+    (``self.pywebview_window.native = self.window`` happens at window
+    construction, but a real backing store/screen only exists once the
+    window is actually shown).
+
+    Not confirmed as a complete fix on a real Mac -- written from
+    pywebview's installed source alone (no Mac access in this
+    sandbox), in direct response to the reported screenshot; please
+    confirm the title bar now stays gray without needing to hover the
+    next time pblearn runs for real on macOS.
+    """
+    if sys.platform != "darwin":
+        return
+
+    try:
+        titlebar_view = (
+            window.native.contentView().superview().subviews().lastObject()
+        )
+        titlebar_view.setNeedsDisplay_(True)
     except Exception:
         pass
 
@@ -285,6 +337,7 @@ def main(argv=None):
     )
     api._window.events.closing += functools.partial(_confirm_exit, api)
     api._window.events.shown += _set_windows_titlebar_color
+    api._window.events.shown += _set_macos_titlebar_color
     webview.start(debug=a.debug and not locked)
 
     # os._exit(0), not server.shutdown() + a normal return: the exact

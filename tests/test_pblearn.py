@@ -27,7 +27,11 @@ from pblearn.graph import (
     render_tree,
     summarize_by_concepts,
 )
-from pblearn.gui.__main__ import _confirm_exit, _set_windows_titlebar_color
+from pblearn.gui.__main__ import (
+    _confirm_exit,
+    _set_macos_titlebar_color,
+    _set_windows_titlebar_color,
+)
 from pblearn.gui.bridge import _ABOUT_DIR, Api, LockedError
 from pblearn.gui.ocr import DEFAULT_MIN_SIMILARITY, OcrError, ocr_image
 from pblearn.library import (
@@ -7586,6 +7590,132 @@ class T(unittest.TestCase):
 
         with patch("sys.platform", "win32"):
             _set_windows_titlebar_color(_FakeWindow())  # must not raise
+
+    def test_macos_titlebar_color_noop_on_windows(self):
+        """_set_macos_titlebar_color never touches window.native at
+        all on Windows -- that platform gets its own, separate fix
+        (_set_windows_titlebar_color) instead. A window whose .native
+        raises proves it's genuinely never accessed, not just
+        harmlessly accessed and ignored.
+        """
+
+        class _ExplodingWindow:
+            """Fails the test if .native is ever accessed on a
+            non-macOS platform.
+            """
+
+            @property
+            def native(self):
+                """Fail -- must not be read on a non-macOS platform."""
+                raise AssertionError(
+                    "window.native must not be touched on a "
+                    "non-macOS platform"
+                )
+
+        with patch("sys.platform", "win32"):
+            _set_macos_titlebar_color(_ExplodingWindow())  # must not raise
+
+    def test_macos_titlebar_color_noop_on_linux(self):
+        """Same as the Windows case -- Linux's own native title bar
+        already renders in the desktop theme's own light gray with
+        nothing pblearn sets either.
+        """
+
+        class _ExplodingWindow:
+            """Fails the test if .native is ever accessed on a
+            non-macOS platform.
+            """
+
+            @property
+            def native(self):
+                """Fail -- must not be read on a non-macOS platform."""
+                raise AssertionError(
+                    "window.native must not be touched on a "
+                    "non-macOS platform"
+                )
+
+        with patch("sys.platform", "linux"):
+            _set_macos_titlebar_color(_ExplodingWindow())  # must not raise
+
+    def test_macos_titlebar_color_forces_redisplay_on_macos(self):
+        """On darwin, walks the exact same view chain pywebview's own
+        installed cocoa.py already colors
+        (contentView().superview().subviews().lastObject()) and
+        forces a real repaint of it, rather than setting any color of
+        its own -- the color pywebview already assigned just needed
+        an actual paint pass to show up.
+        """
+
+        class _FakeTitlebarView:
+            """Records whether it was told to repaint itself."""
+
+            def __init__(self):
+                """Start with no repaint recorded."""
+                self.redisplayed = False
+
+            def setNeedsDisplay_(self, value):
+                """Record the exact flag this was called with."""
+                self.redisplayed = value
+
+        titlebar_view = _FakeTitlebarView()
+
+        class _FakeSubviews:
+            """Mimics NSView's own subviews() array accessor."""
+
+            def lastObject(self):
+                """Return the fake title bar container view."""
+                return titlebar_view
+
+        class _FakeSuperview:
+            """Mimics NSView's own superview() accessor."""
+
+            def subviews(self):
+                """Return the fake subviews array."""
+                return _FakeSubviews()
+
+        class _FakeContentView:
+            """Mimics NSWindow's own contentView() accessor."""
+
+            def superview(self):
+                """Return the fake superview."""
+                return _FakeSuperview()
+
+        class _FakeNative:
+            """Mimics pywebview's own Cocoa NSWindow."""
+
+            def contentView(self):
+                """Return the fake content view."""
+                return _FakeContentView()
+
+        class _FakeWindow:
+            """A window whose .native is the fake NSWindow above."""
+
+            native = _FakeNative()
+
+        with patch("sys.platform", "darwin"):
+            _set_macos_titlebar_color(_FakeWindow())
+
+        self.assertTrue(titlebar_view.redisplayed)
+
+    def test_macos_titlebar_color_swallows_failure_on_macos(self):
+        """A failure walking the AppKit view chain (simulating a
+        pywebview internal layout this wasn't written against) is
+        swallowed silently rather than crashing the GUI's own startup
+        sequence.
+        """
+
+        class _FakeWindow:
+            """A window whose .native raises -- stands in for any
+            native-interop failure, not just this one specific cause.
+            """
+
+            @property
+            def native(self):
+                """Simulate a native-interop failure."""
+                raise OSError("simulated native failure")
+
+        with patch("sys.platform", "darwin"):
+            _set_macos_titlebar_color(_FakeWindow())  # must not raise
 
 
 class CloneTests(unittest.TestCase):
