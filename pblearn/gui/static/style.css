@@ -380,6 +380,34 @@ button.rail-item:hover {
   flex-shrink: 0;
 }
 .header-spacer { flex: 1; }
+/* The row's own *leading* .header-spacer (first child, before
+   "Change plan...") is what pushes this whole cluster flush against
+   the pane's right edge -- scoped to .pane-header-row, not a change
+   to .header-spacer itself, which .pane-header's own layout already
+   relies on elsewhere. */
+.pane-header-row .icon-btn {
+  /* Matches .plan-concept-focus-input's own (padding + line-height +
+     border derived) rendered height, kept square per request rather
+     than only taller -- scoped here, not on .icon-btn itself, since
+     that class is shared with every modal's own close button, which
+     must stay the original 26px. */
+  width: 34px;
+  height: 34px;
+}
+.pane-header-row .icon-btn.plan-close {
+  /* 10% smaller on each side than .icon-btn's *original* 26px (not
+     the 34px every other button in this row just grew to) -- the one
+     button in this row deliberately left out of the height match. */
+  width: calc(26px * 0.9);
+  height: calc(26px * 0.9);
+}
+.header-close-gap {
+  /* A small, fixed gap ahead of the close button, now that the
+     row's own leading .header-spacer (above) does the push-right
+     job .header-spacer used to do from this same spot. */
+  width: calc(16px / 3);
+  flex-shrink: 0;
+}
 
 .btn {
   display: inline-flex;
