@@ -272,11 +272,10 @@ def _set_macos_titlebar_color(window):
     question without real hardware to test an earlier alternative
     against.
 
-    Still not confirmed on a real Mac beyond "this is the standard,
-    documented way other native Mac apps give their title bar a flat,
-    non-vibrant color" -- this sandbox has no Mac access. Please
-    confirm the title bar now stays gray without ever needing to
-    hover the next time pblearn runs for real on macOS.
+    Confirmed fixed by a real user on a real Mac (v0.1.24): the title
+    bar now shows gray immediately, no hover needed -- unlike the two
+    prior attempts (the original "macOS needs no change" assumption,
+    then a forced repaint of the private view), this one held up.
     """
     if sys.platform != "darwin":
         return
