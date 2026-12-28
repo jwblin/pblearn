@@ -42,6 +42,12 @@ shortcut behind. No command line, before or after.
    Menu shortcut. **Linux**: "pblearn" in your application menu, or
    `~/.pblearn/bin/pblearn-launch` directly.
 
+**macOS only, every launch**: when you open it, the Dock icon that
+first appears will disappear after a moment, replaced by a second
+icon that stays for the rest of the session — this is expected (two
+separate steps of the same startup, not a crash), and the app opens
+normally either way.
+
 **macOS only, one-time per download**: pblearn isn't (yet) notarized
 by Apple, so the first time you run the downloaded installer, macOS
 will likely refuse to open it — this is Gatekeeper reacting to the
