@@ -105,6 +105,13 @@ won't start or behaves oddly, check there first.
 What the window shows
 -----------------------
 
+The window is a 2×2 grid of four independently scrolling panes —
+Question, Answer, Plan, and Feedback & Output. Each pane's own header
+(a title, a toolbar, or both) stays pinned at the top of that pane
+while the rest of its content scrolls underneath, so you don't lose
+track of which pane you're in, or lose access to a pane's own buttons,
+while scrolled partway down a long one.
+
 * **Question** — the current question's title and prompt. pblearn's
   own ``$$...$$``/``$...$`` math notation is rendered with KaTeX.
   Text wrapped in backticks (`` `code` `` or `` ``code`` `` — either
@@ -323,6 +330,24 @@ The second time it would appear, it's shown as a short
 "(shown above)" line instead of repeating everything underneath it
 a second time — scroll up to the first, fully-expanded copy to see
 its questions.
+
+Keyboard navigation
+~~~~~~~~~~~~~~~~~~~~
+
+Once a row in the tree has focus — click one, or arrive via Tab,
+"Jump to current question", or the Concept search box — the ↑/↓ arrow
+keys step to the next or previous row. Stepping onto a question row
+switches straight to it, the same as clicking it (including the same
+guard against losing an unsubmitted answer); stepping onto a concept
+row doesn't switch anything, but still moves there, giving you a way
+to mark your place while scanning down a long plan without having to
+open or click on anything. This works even through a still-collapsed
+concept — landing on one, or stepping past it into one of its own
+questions, opens whatever's needed to make the destination visible,
+the same as a Jump already does. A concept whose own questions are
+all out of reach (not yet unlocked) is still a stop in both
+directions rather than being skipped over silently, since there'd
+otherwise be nothing there to land on at all.
 
 Setting goals and plans
 --------------------------
