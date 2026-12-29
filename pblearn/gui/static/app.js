@@ -1305,7 +1305,7 @@
     }
 
     e.preventDefault();
-    goToQuestionAndFocus(rows[nextIndex].dataset.qid);
+    stepToQuestion(rows[nextIndex]);
   });
 
   document
@@ -1359,19 +1359,37 @@
     return callApi("get_current").then(renderQuestion);
   }
 
-  function goToQuestion(qid) {
+  function goToQuestion(qid, options) {
     /* Switch the Question/Answer panes to a specific question (a
        Plan-tree click), or, with qid falsy, to next_question()'s own
        pick ("Next question") -- one place for the switch logic and
        its unsubmitted-draft guard, regardless of entry point, same
        as refreshMain() already does for goal/plan changes. No
        trailing .catch here, matching refreshMain()'s own convention:
-       callApi() has already shown any failure via the error banner. */
+       callApi() has already shown any failure via the error banner.
+
+       options.skipPlanRefresh skips the trailing refreshPlan() --
+       used by Up/Down arrow-key stepping (see stepToQuestion()
+       below), where the Plan tree's own structure hasn't changed at
+       all (only navigating, not submitting anything that could
+       affect mastery/unlocking), so re-fetching and rebuilding the
+       *entire* tree on every single keypress is pure waste: measured
+       directly at ~0.2s and a ~450KB payload for a real 2700-question
+       clone, which is exactly the "half a second to a second per
+       keypress" a real user reported. A plain click still always
+       refreshes -- clicking is infrequent enough that the cost
+       doesn't matter, and it's the one existing, already-trusted
+       behavior this deliberately leaves unchanged. */
+    options = options || {};
+
     function proceed() {
       var fetchQuestion = qid
         ? callApi("get_question", qid).then(renderQuestion)
         : loadQuestion();
 
+      if (options.skipPlanRefresh) {
+        return fetchQuestion;
+      }
       return fetchQuestion.then(refreshPlan);
     }
 
@@ -1384,6 +1402,45 @@
     }
 
     return proceed();
+  }
+
+  function stepToQuestion(targetRow) {
+    /* Up/Down arrow-key stepping's own switch: fetches and renders
+       the new question (and still honors the unsubmitted-answer
+       guard, via goToQuestion()) but updates which row is "current"
+       directly in the existing DOM -- no refreshPlan() round trip,
+       see goToQuestion()'s own docstring for why. Deliberately only
+       moves the "current" row/roving tabindex once the fetch has
+       actually resolved (inside .then()), not eagerly on keydown --
+       an unsubmitted-answer confirm could still cancel the whole
+       switch, and this must not visually commit to a row the student
+       might not actually move to.
+
+       Looks up whichever row actually has .current itself, rather
+       than trusting the row the keydown originated on (which is
+       usually the same row, but isn't guaranteed to be -- a click's
+       own full refresh is still in flight, landing a split second
+       after this fires, would otherwise leave two rows both holding
+       tabindex="0" at once). */
+    var qid = targetRow.dataset.qid;
+    var result = goToQuestion(qid, { skipPlanRefresh: true });
+    if (!result || typeof result.then !== "function") {
+      return result;
+    }
+
+    return result.then(function () {
+      var previousCurrent = planList.querySelector(
+        ".tree-question-row.current"
+      );
+      if (previousCurrent) {
+        previousCurrent.classList.remove("current");
+        previousCurrent.setAttribute("tabindex", "-1");
+      }
+      targetRow.classList.add("current");
+      targetRow.setAttribute("tabindex", "0");
+      targetRow.focus();
+      targetRow.scrollIntoView({ block: "nearest" });
+    });
   }
 
   function goToQuestionAndFocus(qid) {
