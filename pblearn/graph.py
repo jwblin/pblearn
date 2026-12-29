@@ -243,9 +243,8 @@ def build_plan(
     its chosen providers as children, rather than each provider becoming
     its own separate top-level goal.  A bare concept goal simply chooses
     every provider (``N`` equals the total available) instead of some
-    smaller ``N``.  A question id or module name goal is unaffected either
-    way: it still expands via :meth:`Library.expand`.  Raises CycleError on
-    cycles.
+    smaller ``N``.  A question id or module name goal still expands via
+    :meth:`Library.expand`.  Raises CycleError on cycles.
 
     An explicit pool goal (``"N of concept"``) also overrides the count
     used for that same concept everywhere it appears as a *nested*
@@ -255,6 +254,23 @@ def build_plan(
     desired N.  This applies even to a plain, non-pooled
     ``requires: concept`` reference: once overridden, it is picked and
     displayed exactly like a pool, not merely resized.
+
+    It also caps a *module* goal's own expansion: a module name
+    otherwise expands to every one of its own questions unconditionally
+    (unlike every other goal/requirement form here), with no notion of
+    a pool at all. Reported directly: a module that itself teaches a
+    concept with more questions than an active override allows made
+    that override a silent no-op, since these end up as genuine
+    required goals in ``plan.order``, not mere pool candidates -- a
+    real gap, not just a display issue in whatever renders the plan
+    afterward. A module's own questions are grouped by taught concept,
+    and any concept with more candidates than its override allows is
+    trimmed to exactly that many (via the same selection every other
+    pool here already uses, so the same mastery/struggling/load-order
+    preference applies). A question that teaches another, non-overridden
+    concept too is never trimmed on that account alone -- only one whose
+    *every* taught concept is capped, and which wasn't picked for any of
+    them, is left out.
 
     ``require_full_pools``, if true, makes every concept-based
     requirement (an explicit pool, a bare multi-provider concept
@@ -368,7 +384,66 @@ def build_plan(
         )
 
         if not explicit_pool and not bare_concept:
-            for qid in lib.expand(g):
+            expanded = lib.expand(g)
+
+            # A module (or question id) goal otherwise includes every
+            # one of its questions unconditionally -- unlike every
+            # other goal/requirement form here, with no notion of a
+            # pool at all. Reported directly: a whole-module goal
+            # silently made a separate "N of concept" pool override a
+            # no-op whenever that module itself taught more than N
+            # questions for that concept, since nothing here ever
+            # consulted goal_pool_overrides -- a real gap, not just a
+            # display issue, since these end up as genuine required
+            # goals in plan.order, not mere pool candidates. Grouping
+            # by taught concept and capping each overridden one to its
+            # own N (via the same rank_for()/_select_by_type_mix()
+            # selection every other pool already uses, for the same
+            # preference order) fixes both the Plan pane's own count
+            # and the actual "what must be mastered to move on" gating
+            # at once, since both read from plan.order/plan.edges --
+            # no separate fix needed in get_plan_tree()'s own concept
+            # summary. The existing recursive=True case (a concept and
+            # all its prerequisites) needs no extra handling either:
+            # it already populates goal_pool_overrides for the whole
+            # swept set before build_plan() ever runs.
+            concept_candidates = {}
+            for qid in expanded:
+                for concept in lib.questions[qid].teaches:
+                    if concept in goal_pool_overrides:
+                        concept_candidates.setdefault(concept, []).append(qid)
+
+            kept_by_concept = {}
+            for concept, candidates in concept_candidates.items():
+                n = goal_pool_overrides[concept]
+                if len(candidates) <= n:
+                    kept_by_concept[concept] = set(candidates)
+                else:
+                    kept_by_concept[concept] = set(
+                        _select_by_type_mix(
+                            lib,
+                            concept,
+                            candidates,
+                            n,
+                            rank_for(concept, candidates),
+                        )
+                    )
+
+            for qid in expanded:
+                taught = lib.questions[qid].teaches
+                # A question that teaches nothing, or teaches at least
+                # one concept with no override, is never capped out --
+                # only one whose *every* taught concept is overridden
+                # can be dropped, and only if it wasn't selected for
+                # any of them.
+                all_capped = bool(taught) and all(
+                    c in goal_pool_overrides for c in taught
+                )
+                if all_capped and not any(
+                    qid in kept_by_concept[c] for c in taught
+                ):
+                    continue
+
                 if qid not in goals:
                     goals.append(qid)
                 chosen.add(qid)

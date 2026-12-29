@@ -498,6 +498,89 @@ class T(unittest.TestCase):
         with self.assertRaises(LibraryError):
             build_plan(self._pool_lib(), ["exam", "4 of output"])
 
+    def _module_lib(self, extra_question=None):
+        """Build a library with a module ``m`` whose own three
+        questions all teach ``output`` directly (not as a nested
+        ``requires:`` of some other goal) -- a whole-module goal
+        otherwise pulls in every one of them unconditionally, with no
+        notion of a pool at all (the real gap this is testing). An
+        optional fourth question, also in ``m``, can additionally
+        teach a second, never-overridden concept.
+        """
+        lib = Library()
+        specs = [(pid, "teaches: output\n") for pid in ("o1", "o2", "o3")]
+        if extra_question:
+            specs.append(
+                (
+                    extra_question,
+                    "teaches:\n  - output\n  - other\n",
+                )
+            )
+
+        for qid, extra in specs:
+            q = parse_question(
+                "---\nid: %s\ntype: short\n%sanswer: x\n---\nq" % (qid, extra)
+            )
+            lib.questions[qid] = q
+            for c in q.teaches:
+                lib.concepts.setdefault(c, []).append(qid)
+
+        lib.modules["m"] = {"questions": [qid for qid, _ in specs]}
+
+        return lib
+
+    def test_module_goal_respects_pool_override(self):
+        """Reported directly: a whole-module goal made a separate
+        pool override for one of its own concepts a no-op, since
+        module expansion never consulted goal_pool_overrides at all.
+        An explicit ``2 of output`` goal caps the module's own three
+        ``output``-teaching questions down to 2, in both plan.order
+        (what must be mastered) and plan.edges (the pool note's own
+        count) -- not just a display artifact.
+        """
+        plan = build_plan(self._module_lib(), ["m", "2 of output"])
+
+        output_qids = [q for q in ("o1", "o2", "o3") if q in plan.order]
+        self.assertEqual(sorted(output_qids), ["o1", "o2"])
+        self.assertEqual(sorted(plan.edges["output"]), ["o1", "o2"])
+        self.assertNotIn("o3", plan.goals)
+
+    def test_module_goal_pool_override_keeps_questions_teaching_other_concepts(
+        self,
+    ):
+        """A module question that teaches *both* the capped concept
+        and a second, never-overridden one is always kept -- cutting
+        it to satisfy the first concept's cap would silently drop
+        the only thing providing the second.
+        """
+        lib = self._module_lib(extra_question="o4")
+        plan = build_plan(lib, ["m", "2 of output"])
+
+        self.assertIn("o4", plan.order)
+        self.assertIn("o4", plan.goals)
+
+    def test_module_goal_pool_override_coexists_with_nested_requirement(self):
+        """The cap applies the same way regardless of *how*
+        goal_pool_overrides came to include this concept -- here,
+        output is both one of module m's own concepts and a nested
+        ``requires:`` of a separate goal, exercised together. This is
+        also what makes bridge.py's own recursive=True sweep (a
+        concept and all its prerequisites) need no extra code of its
+        own here: it only ever populates goal_pool_overrides with
+        more plain ``N of concept`` entries before build_plan() runs,
+        never anything build_plan() itself needs to special-case.
+        """
+        lib = self._module_lib()
+        q = parse_question(
+            "---\nid: exam\ntype: short\nrequires: output\nanswer: x\n---\nq"
+        )
+        lib.questions["exam"] = q
+
+        plan = build_plan(lib, ["m", "exam", "2 of output"])
+
+        output_qids = [q for q in ("o1", "o2", "o3") if q in plan.order]
+        self.assertEqual(len(output_qids), 2)
+
     def test_require_full_pools_overrides_an_explicit_pool_count(self):
         """With the flag, ``2 of output`` pulls in all 3 providers,
         not 2.
