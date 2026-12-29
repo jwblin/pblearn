@@ -630,6 +630,18 @@ button.rail-item:hover {
 .tree-question-row.current { background: var(--accent-soft); }
 .tree-question-row.current .tree-title { color: var(--accent); font-weight: 500; }
 .tree-question-row.locked { opacity: 0.45; cursor: default; pointer-events: none; }
+.tree-question-row:focus {
+  /* Suppressed unconditionally, then restored below only for
+     :focus-visible (keyboard nav) -- same reasoning as
+     .segmented-option's own pair of rules: a mouse click on a
+     focusable element paints a native ring here that a real user
+     never asked to see, just from clicking a row like always. */
+  outline: none;
+}
+.tree-question-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
 .tree-dup {
   color: var(--faint);
   font-size: 12px;

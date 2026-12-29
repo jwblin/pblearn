@@ -685,12 +685,30 @@
       classes += " locked";
     }
 
+    /* A "roving tabindex": only the current row (if selectable) is a
+       real Tab stop -- every other selectable row is still
+       focusable via .focus() (for arrow-key stepping, see the
+       planList keydown handler below) but skipped by Tab itself.
+       With plans running to thousands of questions (see
+       pblearn_extra_mods' own practice modules), giving every row
+       tabindex="0" would make a single Tab press from elsewhere in
+       the GUI land on the first of potentially hundreds of rows
+       instead of skipping the tree entirely -- this is the same
+       trick a <select>/listbox widget uses. A locked row gets no
+       tabindex at all, matching its own pointer-events: none. */
+    var tabindexAttr = "";
+    if (q.selectable) {
+      tabindexAttr = q.current ? ' tabindex="0"' : ' tabindex="-1"';
+    }
+
     return (
       '<div class="' +
       classes +
       '" data-qid="' +
       escapeHtml(q.id) +
-      '"><svg class="tree-star" viewBox="0 0 24 24" aria-hidden="true">' +
+      '"' +
+      tabindexAttr +
+      '><svg class="tree-star" viewBox="0 0 24 24" aria-hidden="true">' +
       '<polygon points="' +
       STAR_POLYGON +
       '"></polygon></svg><span class="tree-title">' +
@@ -1238,8 +1256,56 @@
 
     var qRow = e.target.closest(".tree-question-row");
     if (qRow && !qRow.classList.contains("locked")) {
-      goToQuestion(qRow.dataset.qid);
+      goToQuestionAndFocus(qRow.dataset.qid);
     }
+  });
+
+  planList.addEventListener("keydown", function (e) {
+    /* Up/Down arrow-key stepping between questions in the Plan
+       tree, requested directly -- mirrors planConceptFocusInput's
+       own existing Up/Down handling above, but stepping through the
+       tree's actual rows instead of a suggestions dropdown. Scoped
+       to a keydown *on* a tree-question-row itself (via the roving
+       tabindex set up in renderQuestionRow()) rather than listening
+       globally, so this never steals Up/Down from the code editor,
+       the Concept search box, or anywhere else arrow keys already
+       mean something else. */
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") {
+      return;
+    }
+
+    var activeRow = document.activeElement.closest(".tree-question-row");
+    if (!activeRow || !planList.contains(activeRow)) {
+      return;
+    }
+
+    /* Only currently *visible* rows -- a row hidden behind a
+       collapsed concept isn't one Enter/a click could reach either,
+       so stepping into it would be stepping somewhere the user has
+       no way to see. offsetParent is null exactly when an element
+       (or an ancestor) is display: none, the same check used
+       elsewhere in this codebase for "is this actually on screen."
+       :not(.locked) is the same "permitted to move there" gate a
+       click already enforces (see the click handler above and
+       .tree-question-row.locked's own pointer-events: none). */
+    var rows = Array.prototype.filter.call(
+      planList.querySelectorAll(".tree-question-row:not(.locked)"),
+      function (row) {
+        return row.offsetParent !== null;
+      }
+    );
+    var index = rows.indexOf(activeRow);
+    if (index === -1) {
+      return;
+    }
+
+    var nextIndex = index + (e.key === "ArrowDown" ? 1 : -1);
+    if (nextIndex < 0 || nextIndex >= rows.length) {
+      return;
+    }
+
+    e.preventDefault();
+    goToQuestionAndFocus(rows[nextIndex].dataset.qid);
   });
 
   document
@@ -1318,6 +1384,40 @@
     }
 
     return proceed();
+  }
+
+  function goToQuestionAndFocus(qid) {
+    /* goToQuestion(), then restores real keyboard focus onto qid's
+       own row once refreshPlan()'s full tree rebuild (renderPlanTree()
+       replaces planList's entire innerHTML) has landed -- a plain
+       .focus() right before that rebuild would just be destroyed
+       along with the old DOM node it was called on. Needed so Up/Down
+       arrow-key stepping keeps working on the *next* keypress too,
+       not just the first one, and so a plain mouse click on a row
+       also leaves it keyboard-navigable from immediately afterward,
+       without requiring a separate Tab first.
+
+       goToQuestion() doesn't always return a promise -- with an
+       unsubmitted answer, it shows a confirm dialog instead and
+       returns undefined, deferring the real switch to whether the
+       user confirms. Focus isn't restored in that case; the next
+       Up/Down or click still works, it just doesn't pick up exactly
+       where this one left off. */
+    var result = goToQuestion(qid);
+    if (!result || typeof result.then !== "function") {
+      return result;
+    }
+
+    return result.then(function () {
+      var rows = planList.querySelectorAll(".tree-question-row");
+      var row = Array.prototype.find.call(rows, function (r) {
+        return r.dataset.qid === qid;
+      });
+      if (row) {
+        row.focus();
+        row.scrollIntoView({ block: "nearest" });
+      }
+    });
   }
 
   function showFeedback(result) {
