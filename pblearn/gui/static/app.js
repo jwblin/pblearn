@@ -1043,6 +1043,25 @@
     }, 1500);
   }
 
+  function revealAncestors(row) {
+    /* Expands every .tree-node ancestor of a question row -- the
+       same ancestor-walk revealTreeNode() does for a concept jump,
+       factored out since row (a question, not a concept node) isn't
+       itself ever a target markExpanded() would apply to. Used by
+       Up/Down arrow-key stepping to step into a still-collapsed
+       concept: deliberately no flash/smooth-scroll here, unlike
+       revealTreeNode()'s own one-off jump -- stepping should stay
+       snappy even when it's also revealing a new branch, not play an
+       animation on every single keypress. */
+    var ancestor = row.parentElement;
+    while (ancestor && ancestor !== planList) {
+      if (ancestor.classList && ancestor.classList.contains("tree-node")) {
+        markExpanded(ancestor);
+      }
+      ancestor = ancestor.parentElement;
+    }
+  }
+
   function focusConcept(name) {
     /* "Jump to concept": fires once per click/Enter, but the
        expand it produces is *not* one-shot -- revealTreeNode()
@@ -1279,22 +1298,19 @@
       return;
     }
 
-    /* Only currently *visible* rows -- a row hidden behind a
-       collapsed concept isn't one Enter/a click could reach either,
-       so stepping into it would be stepping somewhere the user has
-       no way to see. offsetParent is null exactly when an element
-       (or an ancestor) is display: none, the same check used
-       elsewhere in this codebase for "is this actually on screen."
-       :not(.locked) is the same "permitted to move there" gate a
-       click already enforces (see the click handler above and
+    /* Every unlocked row in document order, not just currently
+       *visible* ones -- requested directly: stepping past the last
+       visible row of an expanded concept should reveal and step
+       into the next one, collapsed or not, the same way the tree's
+       own rendering order already reads goal-end to foundation (or
+       the reverse, inverted). A .tree-dup stub never renders its own
+       .tree-question-row elements at all, so this never risks
+       landing on a duplicate's own copy -- there isn't one. :not
+       (.locked) is the same "permitted to move there" gate a click
+       already enforces (see the click handler above and
        .tree-question-row.locked's own pointer-events: none). */
-    var rows = Array.prototype.filter.call(
-      planList.querySelectorAll(".tree-question-row:not(.locked)"),
-      function (row) {
-        return row.offsetParent !== null;
-      }
-    );
-    var index = rows.indexOf(activeRow);
+    var rows = planList.querySelectorAll(".tree-question-row:not(.locked)");
+    var index = Array.prototype.indexOf.call(rows, activeRow);
     if (index === -1) {
       return;
     }
@@ -1305,7 +1321,9 @@
     }
 
     e.preventDefault();
-    stepToQuestion(rows[nextIndex]);
+    var targetRow = rows[nextIndex];
+    revealAncestors(targetRow);
+    stepToQuestion(targetRow);
   });
 
   document
