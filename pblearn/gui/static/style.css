@@ -642,6 +642,19 @@ button.rail-item:hover {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
+.tree-concept-row:focus {
+  /* Same pair of rules as .tree-question-row's own, and for the
+     same reason -- a concept row is now also a real Up/Down
+     arrow-key stop (an inert one, see app.js's renderConceptNode()),
+     so it needs the same suppressed-on-click/shown-on-keyboard-nav
+     treatment, not a native ring from every ordinary click (opening
+     it, editing its pool size, ...). */
+  outline: none;
+}
+.tree-concept-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
 .tree-dup {
   color: var(--faint);
   font-size: 12px;

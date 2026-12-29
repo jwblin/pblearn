@@ -744,7 +744,15 @@
        propagates this -- it isn't really this concept's rendered
        position, so it says nothing about whether its *real*
        occurrence (elsewhere, with its own real ancestor chain)
-       needs opening. */
+       needs opening.
+
+       Its own .tree-concept-row gets tabindex="-1" unconditionally
+       (concepts are never "locked" the way a question can be) --
+       requested directly, so Up/Down arrow-key stepping (see the
+       keydown handler below) can rest on a concept as an inert stop,
+       not just step through questions. A duplicate stub gets none:
+       it has no .tree-concept-row of its own to make focusable in
+       the first place. */
     if (node.duplicate) {
       return {
         html:
@@ -828,7 +836,7 @@
         (manuallyExpanded ? " expanded" : "") +
         '" data-concept="' +
         escapeHtml(node.name) +
-        '"><div class="tree-row tree-concept-row">' +
+        '"><div class="tree-row tree-concept-row" tabindex="-1">' +
         '<button class="tree-toggle" aria-label="Toggle">&#9656;</button>' +
         '<span class="tree-mark" style="' +
         conceptMarkStyle(node.done, node.total) +
@@ -1021,12 +1029,41 @@
     }
   }
 
+  function moveSelectionCursor(row) {
+    /* Moves the roving tabindex -- the one row, question or concept,
+       that's the real keyboard focus target right now -- onto row,
+       and gives it real focus. Shared by every "move the keyboard
+       cursor here" action: Up/Down arrow-key stepping (onto a
+       question, via stepToQuestion(), and onto an inert concept
+       stop, via moveInertFocus()), and "Jump to current
+       question"/"Jump to concept" (both via revealTreeNode() below).
+       Only moves tabindex/focus -- scrolling and any one-off visual
+       flash stay each caller's own job, since they genuinely differ
+       (arrow-key stepping wants an instant, un-animated scroll; a
+       Jump wants revealTreeNode()'s own existing smooth scroll and
+       flash). A plain [tabindex="0"] lookup, not scoped to
+       ".tree-question-row.current", since the cursor can now rest on
+       a concept row too, which never carries .current at all. */
+    var previous = planList.querySelector('[tabindex="0"]');
+    if (previous && previous !== row) {
+      previous.setAttribute("tabindex", "-1");
+    }
+    row.setAttribute("tabindex", "0");
+    row.focus();
+  }
+
   function revealTreeNode(target, flashRow) {
     /* Shared by focusConcept() and focusCurrentQuestion(): expands
        target plus every ancestor up to the tree's root, so it's
        actually reachable/visible rather than hidden behind a
-       collapsed parent, then scrolls flashRow into view and briefly
-       highlights it. */
+       collapsed parent, moves real keyboard focus onto flashRow (not
+       just a scroll/highlight -- confirmed directly that a native
+       click on either button doesn't reliably leave focus there on
+       its own: WebKit doesn't move focus to a clicked <button> at
+       all, so the row keeps whatever focus it already happened to
+       have, while Chromium/QtWebEngine *does* move focus to the
+       button itself, leaving the row with none), then scrolls
+       flashRow into view and briefly highlights it. */
     markExpanded(target);
     var ancestor = target.parentElement;
     while (ancestor && ancestor !== planList) {
@@ -1036,6 +1073,7 @@
       ancestor = ancestor.parentElement;
     }
 
+    moveSelectionCursor(flashRow);
     flashRow.scrollIntoView({ behavior: "smooth", block: "start" });
     flashRow.classList.add("tree-node-focus-flash");
     setTimeout(function () {
@@ -1044,16 +1082,29 @@
   }
 
   function revealAncestors(row) {
-    /* Expands every .tree-node ancestor of a question row -- the
-       same ancestor-walk revealTreeNode() does for a concept jump,
-       factored out since row (a question, not a concept node) isn't
-       itself ever a target markExpanded() would apply to. Used by
-       Up/Down arrow-key stepping to step into a still-collapsed
-       concept: deliberately no flash/smooth-scroll here, unlike
-       revealTreeNode()'s own one-off jump -- stepping should stay
-       snappy even when it's also revealing a new branch, not play an
-       animation on every single keypress. */
-    var ancestor = row.parentElement;
+    /* Expands every *ancestor* .tree-node above row's own innermost
+       one -- the same ancestor-walk revealTreeNode() does for a
+       concept jump, factored out and used by Up/Down arrow-key
+       stepping instead, deliberately with no flash/smooth-scroll
+       here -- stepping should stay snappy even when it's also
+       revealing a new branch, not play an animation on every single
+       keypress.
+
+       A question row's own immediate parent is .tree-children (never
+       itself a .tree-node), so starting the walk from row.parentElement
+       already only ever visits genuine ancestors, same as before. A
+       concept row's own immediate parent *is* its own .tree-node,
+       though (it's the first thing inside one, see
+       renderConceptNode()) -- stepping onto a still-collapsed concept
+       should reveal it, not also force its own children open the way
+       a manual toggle or a deliberate "Jump to concept" would, so the
+       walk starts one level higher for a concept row specifically,
+       skipping its own node on purpose. */
+    var startFrom = row.classList.contains("tree-concept-row")
+      ? row.closest(".tree-node").parentElement
+      : row.parentElement;
+
+    var ancestor = startFrom;
     while (ancestor && ancestor !== planList) {
       if (ancestor.classList && ancestor.classList.contains("tree-node")) {
         markExpanded(ancestor);
@@ -1280,36 +1331,48 @@
   });
 
   planList.addEventListener("keydown", function (e) {
-    /* Up/Down arrow-key stepping between questions in the Plan
-       tree, requested directly -- mirrors planConceptFocusInput's
-       own existing Up/Down handling above, but stepping through the
+    /* Up/Down arrow-key stepping between rows in the Plan tree,
+       requested directly -- mirrors planConceptFocusInput's own
+       existing Up/Down handling above, but stepping through the
        tree's actual rows instead of a suggestions dropdown. Scoped
-       to a keydown *on* a tree-question-row itself (via the roving
-       tabindex set up in renderQuestionRow()) rather than listening
-       globally, so this never steals Up/Down from the code editor,
-       the Concept search box, or anywhere else arrow keys already
-       mean something else. */
+       to a keydown *on* a tree-question-row or tree-concept-row
+       (via the roving tabindex renderQuestionRow()/renderConceptNode()
+       both set up) rather than listening globally, so this never
+       steals Up/Down from the code editor, the Concept search box,
+       or anywhere else arrow keys already mean something else. */
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") {
       return;
     }
 
-    var activeRow = document.activeElement.closest(".tree-question-row");
+    var activeRow = document.activeElement.closest(
+      ".tree-question-row, .tree-concept-row"
+    );
     if (!activeRow || !planList.contains(activeRow)) {
       return;
     }
 
-    /* Every unlocked row in document order, not just currently
-       *visible* ones -- requested directly: stepping past the last
-       visible row of an expanded concept should reveal and step
-       into the next one, collapsed or not, the same way the tree's
-       own rendering order already reads goal-end to foundation (or
-       the reverse, inverted). A .tree-dup stub never renders its own
-       .tree-question-row elements at all, so this never risks
-       landing on a duplicate's own copy -- there isn't one. :not
-       (.locked) is the same "permitted to move there" gate a click
-       already enforces (see the click handler above and
-       .tree-question-row.locked's own pointer-events: none). */
-    var rows = planList.querySelectorAll(".tree-question-row:not(.locked)");
+    /* Every unlocked question row *and* every concept row, in
+       document order, not just currently *visible* ones -- requested
+       directly: stepping past the last visible row of an expanded
+       concept should reveal and step into the next one, collapsed or
+       not, the same way the tree's own rendering order already reads
+       goal-end to foundation (or the reverse, inverted). Concept rows
+       are included as inert stops (see moveInertFocus() below) for
+       two real cases: every concept collapsed, where no question row
+       is reachable at all until something is expanded, and a concept
+       whose own questions are all locked (no permission yet), which
+       previously had stepping skip straight past it with nothing to
+       show it had even been reached. A .tree-dup stub never renders
+       its own .tree-question-row/.tree-concept-row elements at all,
+       so this never risks landing on a duplicate's own copy -- there
+       isn't one. :not(.locked) on questions is the same "permitted to
+       move there" gate a click already enforces (see the click
+       handler above and .tree-question-row.locked's own
+       pointer-events: none) -- concepts have no such gate, since
+       they're never "locked" the way a question can be. */
+    var rows = planList.querySelectorAll(
+      ".tree-concept-row, .tree-question-row:not(.locked)"
+    );
     var index = Array.prototype.indexOf.call(rows, activeRow);
     if (index === -1) {
       return;
@@ -1323,7 +1386,11 @@
     e.preventDefault();
     var targetRow = rows[nextIndex];
     revealAncestors(targetRow);
-    stepToQuestion(targetRow);
+    if (targetRow.classList.contains("tree-question-row")) {
+      stepToQuestion(targetRow);
+    } else {
+      moveInertFocus(targetRow);
+    }
   });
 
   document
@@ -1428,18 +1495,20 @@
        guard, via goToQuestion()) but updates which row is "current"
        directly in the existing DOM -- no refreshPlan() round trip,
        see goToQuestion()'s own docstring for why. Deliberately only
-       moves the "current" row/roving tabindex once the fetch has
+       moves "current"/the roving tabindex once the fetch has
        actually resolved (inside .then()), not eagerly on keydown --
        an unsubmitted-answer confirm could still cancel the whole
        switch, and this must not visually commit to a row the student
        might not actually move to.
 
-       Looks up whichever row actually has .current itself, rather
-       than trusting the row the keydown originated on (which is
-       usually the same row, but isn't guaranteed to be -- a click's
-       own full refresh is still in flight, landing a split second
-       after this fires, would otherwise leave two rows both holding
-       tabindex="0" at once). */
+       ".current" and the tabindex cursor are looked up/moved
+       separately now, not as one single thing: the cursor can rest
+       on an inert concept row (see moveInertFocus() below) with
+       nothing ".current" at all, so whichever question was
+       previously ".current" has to be found on its own -- a plain
+       [tabindex="0"] lookup (what moveSelectionCursor() already does
+       internally) would miss it entirely were the cursor currently
+       on a concept. */
     var qid = targetRow.dataset.qid;
     var result = goToQuestion(qid, { skipPlanRefresh: true });
     if (!result || typeof result.then !== "function") {
@@ -1452,13 +1521,26 @@
       );
       if (previousCurrent) {
         previousCurrent.classList.remove("current");
-        previousCurrent.setAttribute("tabindex", "-1");
       }
       targetRow.classList.add("current");
-      targetRow.setAttribute("tabindex", "0");
-      targetRow.focus();
+      moveSelectionCursor(targetRow);
       targetRow.scrollIntoView({ block: "nearest" });
     });
+  }
+
+  function moveInertFocus(row) {
+    /* Up/Down arrow-key stepping onto a concept row -- requested
+       directly, for two real cases: every concept collapsed (a
+       question row stays reachable by keyboard only while its own
+       ancestor chain is expanded, so a fully-collapsed tree leaves
+       nothing question-shaped to land on at all), and a concept
+       whose own questions are *all* locked (proficiency mode, no
+       permission yet) -- stepping used to skip straight past such a
+       concept entirely, with nothing to show that it had even been
+       reached. An inert stop: no question to fetch, nothing
+       ".current" to move, just the keyboard cursor itself. */
+    moveSelectionCursor(row);
+    row.scrollIntoView({ block: "nearest" });
   }
 
   function goToQuestionAndFocus(qid) {
