@@ -631,29 +631,39 @@ button.rail-item:hover {
 .tree-question-row.current .tree-title { color: var(--accent); font-weight: 500; }
 .tree-question-row.locked { opacity: 0.45; cursor: default; pointer-events: none; }
 .tree-question-row:focus {
-  /* Suppressed unconditionally, then restored below only for
-     :focus-visible (keyboard nav) -- same reasoning as
-     .segmented-option's own pair of rules: a mouse click on a
-     focusable element paints a native ring here that a real user
-     never asked to see, just from clicking a row like always. */
-  outline: none;
-}
-.tree-question-row:focus-visible {
+  /* Shown on *every* focus by default, then suppressed below only
+     once :focus-visible both exists and says a mouse click doesn't
+     need one -- the reverse of the more obvious "hide, then
+     re-show" pairing (still used by .segmented-option's own rules),
+     deliberately: an unsupported/unmatching :focus-visible makes the
+     :not() selector below invalid, which drops that whole rule, not
+     just the :not() part -- so the fallback is "ring shows always,"
+     never "ring never shows at all." Found as a real, reported gap
+     on macOS specifically: pywebview's native WKWebView there (vs.
+     Linux's QtWebEngine/Chromium) left a concept row genuinely
+     focused -- confirmed via document.activeElement -- with no
+     visible indication of it whatsoever, since a question row's own
+     separate .current tint happened to still show something, but a
+     concept row has no such backup and relies on this ring alone. */
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+.tree-question-row:focus:not(:focus-visible) {
+  outline: none;
 }
 .tree-concept-row:focus {
-  /* Same pair of rules as .tree-question-row's own, and for the
-     same reason -- a concept row is now also a real Up/Down
-     arrow-key stop (an inert one, see app.js's renderConceptNode()),
-     so it needs the same suppressed-on-click/shown-on-keyboard-nav
-     treatment, not a native ring from every ordinary click (opening
-     it, editing its pool size, ...). */
-  outline: none;
-}
-.tree-concept-row:focus-visible {
+  /* Same pair of rules as .tree-question-row's own, same reversed
+     fallback direction, and for the same reason -- a concept row is
+     now also a real Up/Down arrow-key stop (an inert one, see
+     app.js's renderConceptNode()), so it needs the same
+     shown-by-default/suppressed-on-click-when-possible treatment,
+     not a ring that silently never appears at all on whatever
+     WebKit version a real macOS build happens to run. */
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+.tree-concept-row:focus:not(:focus-visible) {
+  outline: none;
 }
 .tree-dup {
   color: var(--faint);
