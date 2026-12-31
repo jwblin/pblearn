@@ -1043,12 +1043,30 @@
        Jump wants revealTreeNode()'s own existing smooth scroll and
        flash). A plain [tabindex="0"] lookup, not scoped to
        ".tree-question-row.current", since the cursor can now rest on
-       a concept row too, which never carries .current at all. */
+       a concept row too, which never carries .current at all.
+
+       Also toggles "kbd-cursor" -- a plain class, not a reliance on
+       :focus/:focus-visible -- since a real macOS report (confirmed
+       directly by extracting and diffing the shipped build's own
+       bundled style.css, ruling out a packaging gap) showed the ring
+       still didn't appear there even after an earlier fix flipped
+       :focus-visible's own fallback direction. That fix only helps
+       if :focus-visible is *unsupported*; it does nothing if WebKit
+       instead supports it but simply never considers a scripted
+       row.focus() call (made from inside this exact keydown-handler
+       call stack) "visible" focus to begin with, unlike Chromium,
+       which does -- a real, reported cross-engine heuristic gap, not
+       a fallback-direction bug. A plain class sidesteps the
+       heuristic entirely: it's set here, by us, only when the
+       keyboard cursor is deliberately moved, never by any native
+       click-to-focus behavior a row might also pick up for free. */
     var previous = planList.querySelector('[tabindex="0"]');
     if (previous && previous !== row) {
       previous.setAttribute("tabindex", "-1");
+      previous.classList.remove("kbd-cursor");
     }
     row.setAttribute("tabindex", "0");
+    row.classList.add("kbd-cursor");
     row.focus();
   }
 

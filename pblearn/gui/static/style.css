@@ -630,40 +630,41 @@ button.rail-item:hover {
 .tree-question-row.current { background: var(--accent-soft); }
 .tree-question-row.current .tree-title { color: var(--accent); font-weight: 500; }
 .tree-question-row.locked { opacity: 0.45; cursor: default; pointer-events: none; }
-.tree-question-row:focus {
-  /* Shown on *every* focus by default, then suppressed below only
-     once :focus-visible both exists and says a mouse click doesn't
-     need one -- the reverse of the more obvious "hide, then
-     re-show" pairing (still used by .segmented-option's own rules),
-     deliberately: an unsupported/unmatching :focus-visible makes the
-     :not() selector below invalid, which drops that whole rule, not
-     just the :not() part -- so the fallback is "ring shows always,"
-     never "ring never shows at all." Found as a real, reported gap
-     on macOS specifically: pywebview's native WKWebView there (vs.
-     Linux's QtWebEngine/Chromium) left a concept row genuinely
-     focused -- confirmed via document.activeElement -- with no
-     visible indication of it whatsoever, since a question row's own
-     separate .current tint happened to still show something, but a
-     concept row has no such backup and relies on this ring alone. */
-  outline: 2px solid var(--accent);
-  outline-offset: -1px;
-}
-.tree-question-row:focus:not(:focus-visible) {
-  outline: none;
-}
+.tree-question-row:focus,
 .tree-concept-row:focus {
-  /* Same pair of rules as .tree-question-row's own, same reversed
-     fallback direction, and for the same reason -- a concept row is
-     now also a real Up/Down arrow-key stop (an inert one, see
-     app.js's renderConceptNode()), so it needs the same
-     shown-by-default/suppressed-on-click-when-possible treatment,
-     not a ring that silently never appears at all on whatever
-     WebKit version a real macOS build happens to run. */
+  /* The browser's own native focus ring is suppressed unconditionally
+     here, on *any* focus for any reason -- a plain click, Tab,
+     whatever -- never shown on its own. ".kbd-cursor" below is the
+     one, explicit, deliberate indicator, added/removed only by
+     moveSelectionCursor() in app.js, not tied to :focus/:focus-visible
+     at all. That's a deliberate departure from the more obvious
+     ":focus-visible re-shows it" pairing (still used by
+     .segmented-option's own rules) -- tried first, and still not
+     enough: confirmed directly on real macOS hardware that the ring
+     still never appeared even after fixing that pairing's own
+     fallback direction, since the real gap wasn't an unsupported
+     selector at all. WebKit there supports :focus-visible fine, but
+     doesn't consider a scripted row.focus() call -- made from inside
+     this exact keydown-handler call stack -- "visible" focus to
+     begin with, unlike Chromium, which does; no CSS-only fallback
+     direction fixes a heuristic gap like that, since the browser
+     simply never matches :focus-visible for this case at all. A
+     plain class sidesteps the heuristic entirely. */
+  outline: none;
+}
+.tree-question-row.kbd-cursor,
+.tree-concept-row.kbd-cursor {
+  /* Deliberately not scoped to a question row's own .current (a
+     concept row never carries that at all), and deliberately not
+     re-added/removed on every blur/focus -- it persists on whichever
+     row moveSelectionCursor() last moved it to until that function
+     moves it elsewhere, matching the original ask more closely than
+     a pure :focus-tied ring could: "having that selection stay there
+     until it's moved ... by mouse selection or using the arrow
+     keys," not "until literal DOM focus happens to move to something
+     else entirely," e.g. typing into the Concept search box. */
   outline: 2px solid var(--accent);
   outline-offset: -1px;
-}
-.tree-concept-row:focus:not(:focus-visible) {
-  outline: none;
 }
 .tree-dup {
   color: var(--faint);
